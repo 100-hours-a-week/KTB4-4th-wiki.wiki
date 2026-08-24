@@ -1,7 +1,7 @@
-# 프로젝트 이름
+# 나는이거
 
-### 프로젝트 기간: YYYY.MM.DD ~ (예: 2025.00.00 ~ ) <br>
-### [서비스 바로가기](your-link)
+### 프로젝트 기간: 2026.08.24 ~ 2026.11.17 <br>
+### [추후 추가 예정](your-link)
 
 <br>
 
@@ -18,35 +18,38 @@
 <br>
 
 ## 프로젝트 소개
-- **이름**: 프로젝트 이름
-- **목표**: (서비스가 해결하고자 하는 문제 또는 목적)
+- **이름**: 나는 이거 - 
+- **목표**: 사용자의 대화 내용을 분석하여 취향을 반영한 선물을 추천하는 서비스
 
 <br>
 
 ## 주요 기능
-- 기능 1 (예: 모임 개설 / 참여 / 삭제)
-- 기능 2
-- 기능 3
-- 기능 4
+- 내 취향 분석: 내가 쓴 일상, 글 등을 통하여 취향이나 현 시점 필요한 것들 분석
+- 물건 추천: 나도 모르는 나의 취향, 혹은 카카오톡의 내 친구의 분석한 취향을 통해서 소셜커머스 물건 추천
 
 <br>
 
 ## 팀원 소개
 
 | 이름 | 역할 | 주요 업무 |
-|------------------|------|------------|
-| 이름 (예: void.yeon) | 백엔드 | - |
-| 이름 | 프론트엔드 | - |
+|---|---|---|
+| juno.kim (김주희) | 프론트엔드 | - |
+| zayn.noh (노주연) | 백엔드 | - |
+| finn.jeong (정지호) | 백엔드 | - |
+| lewis.seo (서동휘) | 인공지능 | - |
+| mond.lee (이효린) | 클라우드 | - |
+| cindy.lee (이소담) | 클라우드 | - |
 
 <br>
 
 ## 기술 스택
 
 | 분류 | 기술 |
-|------|------|
-| Frontend | Ex) React, TypeScript |
-| Backend | Ex) Spring Boot |
-| DevOps | Ex) GitHub Actions, Docker, Nginx, AWS |
+|---|---|
+| Frontend | React, TypeScript |
+| Backend | Spring Boot, Java, OAuth 2.0 |
+| DevOps | GitHub Actions, Docker, Nginx, AWS |
+| AI | Python, FastAPI, LangGraph, Pydantic, uv, LLM API |
 
 <br>
 
@@ -54,20 +57,21 @@
 
 | 기간 | 주요 작업 |
 |------|-----------|
-| MM/DD ~ MM/DD | 기획 |
-| MM/DD ~ MM/DD | 디자인 |
-| MM/DD ~ MM/DD | 개발 |
-| MM/DD ~ MM/DD | 테스팅 및 배포 |
+| 08/24 | 아이데이션 |
+| 08/24 ~ | 기획 |
+| 미정 | 디자인 |
+| 미정 | 개발 |
+| ~11/17 | 테스팅 및 배포 |
 
 <br>
 
 ## 아키텍처 구조
-> (이미지 혹은 도식 첨부)
+> 미정(이미지 혹은 도식 첨부)
 
 <br>
 
 ## API 명세서
-- [Google Sheet](#)
+- [이거주라 API 명세서](https://docs.google.com/spreadsheets/d/124Cjo0PEqo3OZkO3WIy-wIrws75buJvUcbqylE3M1Uk/edit?gid=1878554884#gid=1878554884)
 
 <br>
 
