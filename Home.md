@@ -47,8 +47,8 @@
 
 | 분류 | 기술 |
 |---|---|
-| Frontend | React, TypeScript |
-| Backend | Spring Boot, Java, OAuth 2.0 |
+| Frontend | React, TypeScript, 추후 추가 예정 |
+| Backend | Spring Boot, Java, OAuth 2.0, 추후 추가 예정 |
 | DevOps | GitHub Actions, Docker, Nginx, AWS |
 | AI | Python, FastAPI, LangGraph, Pydantic, uv, LLM API |
 
