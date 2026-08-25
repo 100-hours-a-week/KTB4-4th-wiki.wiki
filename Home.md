@@ -2,6 +2,7 @@
 
 ### 프로젝트 기간: 2026.08.24 ~ 2026.11.17 <br>
 ### [추후 추가 예정](your-link)
+<img width="510" height="80" alt="image" src="https://github.com/user-attachments/assets/fc1bf7ab-0daf-44b6-a84d-f689cff3ef6f" />
 
 <br>
 
