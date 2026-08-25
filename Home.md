@@ -1,4 +1,4 @@
-# 나는이거
+# 니쥬(Need U)
 
 ### 프로젝트 기간: 2026.08.24 ~ 2026.11.17 <br>
 ### [추후 추가 예정](your-link)
@@ -18,7 +18,7 @@
 <br>
 
 ## 프로젝트 소개
-- **이름**: 나는 이거
+- **이름**: 니쥬(Need U)
 - **목표**: 사용자의 대화 내용을 분석하여 사용자의 실시간 니즈를 반영한 선물을 추천하는 서비스
 
 <br>
@@ -74,7 +74,7 @@
 <br>
 
 ## API 명세서
-- [이거주라 API 명세서](https://docs.google.com/spreadsheets/d/124Cjo0PEqo3OZkO3WIy-wIrws75buJvUcbqylE3M1Uk/edit?gid=1878554884#gid=1878554884)
+- [니쥬 API 명세서](https://docs.google.com/spreadsheets/d/124Cjo0PEqo3OZkO3WIy-wIrws75buJvUcbqylE3M1Uk/edit?gid=1878554884#gid=1878554884)
 
 <br>
 
