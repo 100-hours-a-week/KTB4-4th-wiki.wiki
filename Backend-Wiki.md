@@ -29,31 +29,31 @@
 > 예시 <br>
 1. EditorConfig 설정
 
-설정 항목 | 값 | 설명
--- | -- | --
-charset | utf-8 | 
-end_of_line | lf | 
-indent_style | space | 
-insert_final_newline | true | 
-trim_trailing_whitespace | true | 
-max_line_length | 120 | 
+| 설정 항목 | 값 | 설명 |
+| -- | -- | -- |
+| charset | utf-8 |  |
+| end_of_line | lf |  |
+| indent_style | space |  |
+| insert_final_newline | true |  |
+| trim_trailing_whitespace | true |  |
+| max_line_length | 120 |  |
 
 ### 2. CheckStyle 설정
 > 예시 <br>
 
-항목 | 규칙
--- | --
-클래스명 | 
-변수명 및 메서드명 | 
-상수명 | 
-패키지명 | 
-탭 사용 | 
-줄 바꿈 | 
-최대 라인 길이 | 
-제어문 블록 {} | 
-연산자 배치 | 
-import 순서 | 
-주석 스타일 | 
+| 항목 | 규칙 |
+| -- | -- |
+| 클래스명 |  |
+| 변수명 및 메서드명 |  |
+| 상수명 |  |
+| 패키지명 |  |
+| 탭 사용 |  |
+| 줄 바꿈 |  |
+| 최대 라인 길이 |  |
+| 제어문 블록 {} |  |
+| 연산자 배치 |  |
+| import 순서 |  |
+| 주석 스타일 |  |
 
 ### 3. 커밋 메시지 컨벤션
 > 예시 
@@ -73,18 +73,18 @@ import 순서 |
 - 제목은 최소 5자 이상이어야 합니다.
 - 전체 헤더는 72자를 초과하지 않아야 합니다.
 
-타입 | 설명
--- | --
-build | 
-chore | 
-content | 
-docs | 
-feat | 
-fix | 
-refactor | 
-style | 
-test | 
-deploy | 
+| 타입 | 설명 |
+| -- | -- |
+| build |  |
+| chore |  |
+| content |  |
+| docs |  |
+| feat |  |
+| fix |  |
+| refactor |  |
+| style |  |
+| test |  |
+| deploy |  |
 
 #### 커밋 메시지 형식
 <pre><code>type: 제목 (#이슈번호)
@@ -527,8 +527,7 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
 | --- | --- | --- | --- | --- | --- |
 | `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` | 약관에 동의한 사용자의 식별자 | `users.id`와 동일한 타입을 사용하여 FK 관계를 일관되게 유지한다. |
-| `consent_id` | `BIGINT` | `NOT NULL` | PK, FK → 
-`consent_types_id` | 사용자가 동의하거나 동의하지 않은 항목의 식별자 | 동의 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `consent_types`의 식별자를 참조하여 동의 항목의 추가·수정에 대응한다. |
+| `consent_id` | `BIGINT` | `NOT NULL` | PK, FK → `consent_types_id` | 사용자가 동의하거나 동의하지 않은 항목의 식별자 | 동의 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `consent_types`의 식별자를 참조하여 동의 항목의 추가·수정에 대응한다. |
 | `policy_version` | `VARCHAR(50)` | `NOT NULL` | - | 해당 동의가 이루어질 당시 적용된 약관 또는 정책의 버전 | 정책 버전은 숫자뿐 아니라 `v1.0`, `2026-09-01` 등 다양한 표현을 사용할 수 있어 문자열 타입으로 저장한다. |
 | `agreed_at` | `DATETIME(6)` | `NULL` | - | 사용자가 해당 정책에 동의한 시각 | 동의하지 않은 상태를 표현할 수 있도록 `NULL`을 허용하며, 마이크로초 단위까지 기록하기 위해 `DATETIME(6)`을 사용한다. |
 | `withdrawn_at` | `DATETIME(6)` | `NULL` | - | 사용자가 기존 동의를 철회한 시각 | 아직 철회하지 않은 경우를 표현하기 위해 `NULL`을 허용한다. |
@@ -714,12 +713,9 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 한글 테이블명 | 이벤트 |
 | 설명 | 사용자 또는 친구와 관련된 생일, 기념일, 일정, 공휴일 등의 이벤트 정보를 관리하는 테이블 |
 | 기능적 역할 | 사용자 및 친구와 관련된 일정성 데이터를 저장하고, 이벤트 기반 알림 및 선물 추천 등의 기능에서 기준 데이터로 활용한다. |
-| 주요 관계 | `users` 1 : N `events`, 
-`friends` 1 : N `events`, 
-`events` 1 : N `notifications` |
+| 주요 관계 | `users` 1 : N `events`, `friends` 1 : N `events`, `events` 1 : N `notifications` |
 | PK | `id` |
-| FK | `user_id` → `users.id`, 
-`friend_id` → `friends.id` |
+| FK | `user_id` → `users.id`, `friend_id` → `friends.id` |
 
 #### 컬럼 목록
 
@@ -840,8 +836,7 @@ DB ENUM으로 관리할 경우 허용되는 값을 DB 수준에서 명확히 제
 | 기능적 역할 | 사용자가 알림 종류별로 수신 여부를 설정할 수 있도록 하며, 알림 생성 또는 발송 시 해당 사용자의 설정값을 기준으로 수신 가능 여부를 판단한다. |
 | 주요 관계 | `users` 1 : N `user_notification_settings`, `notification_types` 1 : N `user_notification_settings` |
 | PK | (`user_id`, `notification_type_id`) |
-| FK | `user_id` → `users.id`, 
-`notification_type_id` → `notification_types.id` |
+| FK | `user_id` → `users.id`, `notification_type_id` → `notification_types.id` |
 
 #### 컬럼 목록
 
@@ -889,13 +884,9 @@ DB ENUM으로 관리할 경우 허용되는 값을 DB 수준에서 명확히 제
 | 한글 테이블명 | 알림 |
 | 설명 | 사용자에게 전달되는 실제 알림 데이터를 저장하는 테이블 |
 | 기능적 역할 | 이벤트, 사용자 활동, 익명 대화 등 서비스 내 다양한 행위로 인해 생성된 알림을 수신자 기준으로 저장하고, 알림 종류·읽음 여부·유효기간 등을 관리한다. |
-| 주요 관계 | `events` 1 : N `notifications`, 
-`users` 1 : N `notifications` (`sender_user_id` 기준), `users` 1 : N `notifications` (`receiver_user_id` 기준), `anonymous_rooms` 1 : N `notifications`, `notification_types` 1 : N `notifications` |
+| 주요 관계 | `events` 1 : N `notifications`, `users` 1 : N `notifications` (`sender_user_id` 기준), `users` 1 : N `notifications` (`receiver_user_id` 기준), `anonymous_rooms` 1 : N `notifications`, `notification_types` 1 : N `notifications` |
 | PK | `id` |
-| FK | `event_id` → `events.id`, 
-`sender_user_id` → `users.id`, 
-`receiver_user_id` → `users.id`, 
-`anonymous_room_id` → `anonymous_rooms.id`, `notification_type_id` → `notification_types.id` |
+| FK | `event_id` → `events.id`, `sender_user_id` → `users.id`, `receiver_user_id` → `users.id`, `anonymous_room_id` → `anonymous_rooms.id`, `notification_type_id` → `notification_types.id` |
 
 #### 컬럼 목록
 
@@ -958,23 +949,17 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | 한글 테이블명 | 익명 대화방 |
 | 설명 | 특정 상품에 대해 질문자와 수신자가 익명으로 대화할 수 있는 대화방 정보를 관리하는 테이블 |
 | 기능적 역할 | 익명 질문 기능에서 대화의 참여자와 대상 상품을 연결하고, 익명 메시지 및 관련 알림이 동일한 대화 단위를 참조할 수 있도록 한다. |
-| 주요 관계 | `products` 1 : N `anonymous_rooms`, 
-`users` 1 : N `anonymous_rooms` (`questioner_user_id` 기준), `users` 1 : N `anonymous_rooms` (`recipient_user_id` 기준), `anonymous_rooms` 1 : N `anonymous_messages`, 
-`anonymous_rooms` 1 : N `notifications` |
+| 주요 관계 | `products` 1 : N `anonymous_rooms`, `users` 1 : N `anonymous_rooms` (`questioner_user_id` 기준), `users` 1 : N `anonymous_rooms` (`recipient_user_id` 기준), `anonymous_rooms` 1 : N `anonymous_messages`, `anonymous_rooms` 1 : N `notifications` |
 | PK | `id` |
-| FK | `product_id` → `products.id`, 
-`questioner_user_id` → `users.id`, 
-`recipient_user_id` → `users.id` |
+| FK | `product_id` → `products.id`, `questioner_user_id` → `users.id`, `recipient_user_id` → `users.id` |
 
 #### 컬럼 목록
 
 | 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
 | --- | --- | --- | --- | --- | --- |
 | `id` | `BIGINT` | `NOT NULL` | PK | 익명 대화방을 식별하는 고유 식별자 | 익명 대화방 자체가 메시지와 알림 등 다른 테이블에서 독립적으로 참조되는 엔티티이므로 단일 대리키를 사용한다. 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id`
-, UK | 익명 질문의 대상이 되는 상품 식별자 | 익명 대화가 특정 상품에 대한 질문을 중심으로 생성되므로 해당 상품을 식별하기 위해 `products.id`를 참조한다. |
-| `questioner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id`
-, UK | 익명 질문을 시작한 사용자의 식별자 | 질문자의 실제 식별 정보는 서비스 내부에서 메시지 처리 및 권한 검증을 위해 필요하므로 `users.id`를 참조한다. |
+| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id` , UK | 익명 질문의 대상이 되는 상품 식별자 | 익명 대화가 특정 상품에 대한 질문을 중심으로 생성되므로 해당 상품을 식별하기 위해 `products.id`를 참조한다. |
+| `questioner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` , UK | 익명 질문을 시작한 사용자의 식별자 | 질문자의 실제 식별 정보는 서비스 내부에서 메시지 처리 및 권한 검증을 위해 필요하므로 `users.id`를 참조한다. |
 | `recipient_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 익명 질문을 전달받는 사용자의 식별자 | 질문을 수신하고 답변할 사용자를 식별하기 위해 `users.id`를 참조한다. |
 | `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 익명 대화방이 생성된 시각 | 대화방 생성 시점을 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
 | `opened_at` | `DATETIME(6)` | `NULL` | - | 수신자가 익명 대화방을 최초로 확인한 시각 | 아직 대화방을 확인하지 않은 상태와 확인한 상태를 구분하면서 최초 확인 시점도 함께 기록할 수 있도록 `NULL`을 허용한다. |
@@ -1083,8 +1068,7 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | 기능적 역할 | 신고자, 신고 대상 사용자, 신고 대상 대화방과 신고 사유를 저장하고 운영자의 신고 처리 상태 및 승인 시점을 관리한다. |
 | 주요 관계 | `users` 1 : N `reports` (`reporter_user_id` 기준), `users` 1 : N `reports` (`reported_user_id` 기준), `anonymous_rooms` 1 : N `reports` |
 | PK | `id` |
-| FK | `reporter_user_id` → `users.id`, `reported_user_id` → `users.id`, 
-`room_id` → `anonymous_rooms.id` |
+| FK | `reporter_user_id` → `users.id`, `reported_user_id` → `users.id`, `room_id` → `anonymous_rooms.id` |
 
 #### 컬럼 목록
 
@@ -1092,10 +1076,8 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | --- | --- | --- | --- | --- | --- |
 | `id` | `BIGINT` | `NOT NULL` | PK | 신고 내역을 식별하는 고유 식별자 | 동일한 사용자나 대화방에서 여러 신고가 발생할 수 있고 개별 신고 건을 독립적으로 처리해야 하므로 대리키를 사용한다. |
 | `reporter_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 신고를 요청한 사용자 식별자 | 신고 주체를 식별하고 중복 신고 검증 및 운영 처리에 활용하기 위해 `users.id`를 참조한다. |
-| `reported_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id`
-UK | 신고 대상 사용자의 식별자 | 신고된 사용자를 식별하고 신고 누적 및 제재 판단 등에 활용하기 위해 `users.id`를 참조한다. |
-| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` 
-UK | 신고 대상이 되는 익명 대화방 식별자 | 현재 서비스에서는 개별 메시지가 아닌 대화방 단위로 신고하므로 `anonymous_rooms.id`를 참조한다. |
+| `reported_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` UK | 신고 대상 사용자의 식별자 | 신고된 사용자를 식별하고 신고 누적 및 제재 판단 등에 활용하기 위해 `users.id`를 참조한다. |
+| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` UK | 신고 대상이 되는 익명 대화방 식별자 | 현재 서비스에서는 개별 메시지가 아닌 대화방 단위로 신고하므로 `anonymous_rooms.id`를 참조한다. |
 | `type` | `VARCHAR(30)` | `NOT NULL` |  | 신고 유형 | 신고 유형은 서비스 운영 과정에서 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR(30)`으로 저장하고 애플리케이션 코드 Enum으로 허용 값을 관리한다. |
 | `reason` | `VARCHAR(500)` | `NULL` | - | 사용자가 입력한 신고 상세 사유 | 정형화된 신고 유형 외에 추가 설명이 필요한 경우를 지원하기 위해 문자열로 저장하며, 선택 입력을 고려해 `NULL`을 허용한다. |
 | `status` | `ENUM('PENDING', 'APPROVED', 'REJECTED')` | `NOT NULL; DEFAULT 'PENDING'` | - | 신고 처리 상태 | 신고 처리 흐름을 구성하는 상태 값은 변경 가능성이 낮고 허용되지 않은 상태가 저장되지 않도록 DB 수준에서 강제할 필요가 있다고 판단하여 ENUM으로 구성한다. |
