@@ -194,7 +194,11 @@ V1은 서비스 제한이 없는 **Paid Plan**을 고르고, 박스 한 대를 *
 | `t3.medium` 1대 | 2 | 4 GiB | USD 0.0416 | 약 30.3달러 |
 | `t3.small` 2대 | 4 | 4 GiB | USD 0.0416 | 약 30.3달러 |
 
-비용은 같다. 관리 대상은 1대가 이득이다. (근거: https://aws.amazon.com/ko/ec2/pricing/on-demand/)
+비용은 같다. 관리 대상은 1대가 이득이다. 
+
+(근거: https://aws.amazon.com/ko/ec2/pricing/on-demand/,https://aws.amazon.com/ko/ec2/instance-types/t3/,
+
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/f300c503-db5b-4b9d-afd1-fbcc8bb7f856" />)
 
 ### Frontend를 S3로 빼지 않는 이유
 
