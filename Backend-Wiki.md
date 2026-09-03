@@ -126,28 +126,44 @@
 |---|---|
 | 한글 테이블명 | 사용자 |
 | 설명 | Kakao OAuth 2.0을 통해 가입한 사용자의 식별 정보, 기본 프로필 및 서비스 이용 상태를 관리하는 테이블이다. |
-| 기능적 역할 | 외부 인증 식별자와 서비스 내부 사용자 ID를 연결하고, 프로필/온보딩/계정 상태/마지막 로그인 정보를 관리한다. 서비스 내 사용자 관련 데이터의 기준 엔터티 역할을 한다. |
-| 주요 관계 | `auth_sessions`, `push_subscriptions`, `calendar_connections`와 1:N, `user_taste_profiles`와 1:1 관계를 가진다. 추천/클릭/피드백 테이블을 통해 `products`와 연결된다. |
+| 기능적 역할 | 외부 인증 식별자와 서비스 내부 사용자 ID를 연결하고, 프로필/온보딩/계정 상태/마지막 로그인 정보를 관리한다.<br>서비스 내 사용자 관련 데이터의 기준 엔터티 역할을 한다. |
+| 주요 관계 | `auth_sessions`, `push_subscriptions`, `calendar_connections`와 1:N, `user_taste_profiles`와 1:1 관계를 가진다.<br>추천/클릭/피드백 테이블을 통해 `products`와 연결된다. |
 | PK | `id` |
 | FK | 없음 |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 서비스 내부 사용자 식별자 | 사용자 증가와 다른 테이블의 공통 참조를 고려해 `BIGINT`를 사용한다. |
-| `external_id` | `BIGINT` | `NULL` | - | OAuth 제공자가 발급한 외부 사용자 식별자 | 현재 Kakao 식별자가 숫자라는 전제에 따라 `BIGINT`를 사용한다. 자체 로그인 사용자는 `NULL`일 수 있다. |
-| `nickname` | `VARCHAR(50)` | `NOT NULL` | - | 서비스에서 사용하는 닉네임 | 가변 길이 문자열이며 서비스 정책상 최대 길이를 제한하기 위해 사용한다. |
-| `profile_image_url` | `VARCHAR(2048)` | `NULL` | - | OAuth 프로필 이미지 URL | 긴 외부 URL을 수용하기 위해 최대 2,048자를 허용한다. |
-| `gender` | `ENUM('MALE', 'FEMALE')` | `NOT NULL` | - | 사용자 성별 | 현재 허용되는 값이 고정되어 있으므로 DB에서 유효값을 제한한다. |
-| `birth_date` | `DATE` | `NULL` | - | 생년월일 | 시각 정보가 필요하지 않은 날짜 값이므로 `DATE`를 사용한다. |
-| `is_onboarding_complete` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 온보딩 완료 여부 | 참·거짓 두 상태를 표현하므로 `BOOLEAN`을 사용한다. |
-| `status` | `VARCHAR(30)` | `NOT NULL; DEFAULT 'ONBOARDING'` | - | 가입 진행, 정상 이용, 차단 등 사용자 상태 | 향후 상태가 추가될 가능성을 고려해 `ENUM` 대신 `VARCHAR`를 사용한다. 허용값은 애플리케이션 정책으로 관리한다. |
-| `blocked_at` | `DATETIME(6)` | `NULL` | - | 계정 차단 시각 | 서비스 시간 정책에 맞춰 날짜와 시각을 함께 저장하며, 차단되지 않은 경우 `NULL`이다. |
-| `last_login_at` | `DATETIME(6)` | `NULL` | - | 마지막 로그인 시각 | 사용자 활동 및 보안 확인에 필요한 마지막 로그인 시점을 저장한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 레코드 생성 시각 | 생성 시각을 자동 기록하고 다른 시각 컬럼과 정밀도를 통일한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 레코드 최종 수정 시각 | 사용자 정보의 마지막 변경 시점을 저장한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 사용자 탈퇴 시각 | 연관 데이터의 참조를 유지하면서 탈퇴 상태를 표현하기 위해 논리 삭제 시각을 저장한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `external_id` | `BIGINT` | `NULL` | - |
+| `nickname` | `VARCHAR(50)` | `NOT NULL` | - |
+| `profile_image_url` | `VARCHAR(2048)` | `NULL` | - |
+| `gender` | `ENUM('MALE', 'FEMALE')` | `NOT NULL` | - |
+| `birth_date` | `DATE` | `NULL` | - |
+| `is_onboarding_complete` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `status` | `VARCHAR(30)` | `NOT NULL; DEFAULT 'ONBOARDING'` | - |
+| `blocked_at` | `DATETIME(6)` | `NULL` | - |
+| `last_login_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 서비스 내부 사용자 식별자 | 사용자 증가와 다른 테이블의 공통 참조를 고려해 `BIGINT`를 사용한다. |
+| `external_id` | OAuth 제공자가 발급한 외부 사용자 식별자 | 현재 Kakao 식별자가 숫자라는 전제에 따라 `BIGINT`를 사용한다. 자체 로그인 사용자는 `NULL`일 수 있다. |
+| `nickname` | 서비스에서 사용하는 닉네임 | 가변 길이 문자열이며 서비스 정책상 최대 길이를 제한하기 위해 사용한다. |
+| `profile_image_url` | OAuth 프로필 이미지 URL | 긴 외부 URL을 수용하기 위해 최대 2,048자를 허용한다. |
+| `gender` | 사용자 성별 | 현재 허용되는 값이 고정되어 있으므로 DB에서 유효값을 제한한다. |
+| `birth_date` | 생년월일 | 시각 정보가 필요하지 않은 날짜 값이므로 `DATE`를 사용한다. |
+| `is_onboarding_complete` | 온보딩 완료 여부 | 참·거짓 두 상태를 표현하므로 `BOOLEAN`을 사용한다. |
+| `status` | 가입 진행, 정상 이용, 차단 등 사용자 상태 | 향후 상태가 추가될 가능성을 고려해 `ENUM` 대신 `VARCHAR`를 사용한다. 허용값은 애플리케이션 정책으로 관리한다. |
+| `blocked_at` | 계정 차단 시각 | 서비스 시간 정책에 맞춰 날짜와 시각을 함께 저장하며, 차단되지 않은 경우 `NULL`이다. |
+| `last_login_at` | 마지막 로그인 시각 | 사용자 활동 및 보안 확인에 필요한 마지막 로그인 시점을 저장한다. |
+| `created_at` | 레코드 생성 시각 | 생성 시각을 자동 기록하고 다른 시각 컬럼과 정밀도를 통일한다. |
+| `updated_at` | 레코드 최종 수정 시각 | 사용자 정보의 마지막 변경 시점을 저장한다. |
+| `deleted_at` | 사용자 탈퇴 시각 | 연관 데이터의 참조를 유지하면서 탈퇴 상태를 표현하기 위해 논리 삭제 시각을 저장한다. |
 
 #### 설계 근거
 
@@ -168,27 +184,41 @@
 | 항목 | 내용 |
 |---|---|
 | 한글 테이블명 | 로그인 인증 세션 |
-| 설명 | JWT 인증에서 Refresh Token과 기기별 로그인 상태를 관리하는 테이블이다. Access JWT 원문은 저장하지 않는다. |
-| 기능적 역할 | API 요청은 Access JWT의 서명과 만료 시각을 이용해 무상태로 인증하고, 토큰 갱신·로그아웃·회원 탈퇴·보안 조치가 필요한 경우 이 테이블에서 Refresh Token과 로그인 상태를 확인한다. |
-| 주요 관계 | 여러 로그인 세션이 하나의 사용자를 참조하므로 `users`와 N:1 관계를 가진다. 사용자 한 명이 여러 기기에서 독립적인 로그인 세션을 유지할 수 있다. |
+| 설명 | JWT 인증에서 Refresh Token과 기기별 로그인 상태를 관리하는 테이블이다.<br>Access JWT 원문은 저장하지 않는다. |
+| 기능적 역할 | API 요청은 Access JWT의 서명과 만료 시각을 이용해 무상태로 인증하고,<br>토큰 갱신·로그아웃·회원 탈퇴·보안 조치가 필요한 경우 이 테이블에서 Refresh Token과 로그인 상태를 확인한다. |
+| 주요 관계 | 여러 로그인 세션이 하나의 사용자를 참조하므로 `users`와 N:1 관계를 가진다.<br>사용자 한 명이 여러 기기에서 독립적인 로그인 세션을 유지할 수 있다. |
 | PK | `id` |
 | FK | `user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 기기별 로그인 세션 식별자 | 사용자별 다중 로그인 세션을 독립적으로 관리하기 위해 대리키를 사용한다. Refresh JWT의 세션 식별 클레임으로 활용할 수 있다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 세션 소유 사용자 | 하나의 사용자가 여러 세션을 가질 수 있도록 사용자 FK를 별도로 둔다. |
-| `refresh_token_hash` | `BINARY(32)` | `NOT NULL; UNIQUE` | UK | 현재 유효한 Refresh Token의 SHA-256 해시 | 토큰 원문을 저장하지 않으며, 32바이트 해시를 고정 길이 바이너리로 저장한다. |
-| `device_name` | `VARCHAR(100)` | `NULL` | - | 사용자가 로그인 기기를 구분하기 위한 표시 이름 | 브라우저 또는 기기 이름의 가변 길이를 수용한다. |
-| `ip_address` | `VARBINARY(16)` | `NULL` | - | 세션 생성 또는 마지막 사용 IP 주소 | IPv4와 IPv6를 모두 저장할 수 있도록 최대 16바이트 바이너리를 사용한다. |
-| `refresh_expires_at` | `DATETIME(6)` | `NOT NULL` | - | Refresh Token의 절대 만료 시각 | 만료 여부와 정리 대상 세션을 조회할 수 있도록 별도 시각을 저장한다. |
-| `last_used_at` | `DATETIME(6)` | `NULL` | - | Refresh Token이 마지막으로 사용된 시각 | 장기간 사용하지 않은 세션 만료와 이상 사용 탐지에 활용한다. |
-| `revoked_at` | `DATETIME(6)` | `NULL` | - | 로그아웃 또는 보안 조치로 세션이 폐기된 시각 | 활성 세션은 `NULL`이며 값이 존재하면 더 이상 토큰 갱신을 허용하지 않는다. |
-| `revoke_reason` | `ENUM('LOGOUT', 'WITHDRAWN', 'SECURITY', 'EXPIRED')` | `NULL` | - | 세션 폐기 사유 | 현재 필요한 폐기 사유를 제한하여 일관된 상태를 유지한다. Refresh Token 회전은 세션 폐기가 아니므로 `ROTATED`를 제외한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 로그인 세션 생성 시각 | 로그인 발생 시점을 자동 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 세션 정보 최종 수정 시각 | 토큰 회전, 마지막 사용 시각 및 폐기 상태 변경 시점을 추적한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `refresh_token_hash` | `BINARY(32)` | `NOT NULL; UNIQUE` | UK |
+| `device_name` | `VARCHAR(100)` | `NULL` | - |
+| `ip_address` | `VARBINARY(16)` | `NULL` | - |
+| `refresh_expires_at` | `DATETIME(6)` | `NOT NULL` | - |
+| `last_used_at` | `DATETIME(6)` | `NULL` | - |
+| `revoked_at` | `DATETIME(6)` | `NULL` | - |
+| `revoke_reason` | `ENUM('LOGOUT', 'WITHDRAWN', 'SECURITY', 'EXPIRED')` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 기기별 로그인 세션 식별자 | 사용자별 다중 로그인 세션을 독립적으로 관리하기 위해 대리키를 사용한다.<br>Refresh JWT의 세션 식별 클레임으로 활용할 수 있다. |
+| `user_id` | 세션 소유 사용자 | 하나의 사용자가 여러 세션을 가질 수 있도록 사용자 FK를 별도로 둔다. |
+| `refresh_token_hash` | 현재 유효한 Refresh Token의 SHA-256 해시 | 토큰 원문을 저장하지 않으며, 32바이트 해시를 고정 길이 바이너리로 저장한다. |
+| `device_name` | 사용자가 로그인 기기를 구분하기 위한 표시 이름 | 브라우저 또는 기기 이름의 가변 길이를 수용한다. |
+| `ip_address` | 세션 생성 또는 마지막 사용 IP 주소 | IPv4와 IPv6를 모두 저장할 수 있도록 최대 16바이트 바이너리를 사용한다. |
+| `refresh_expires_at` | Refresh Token의 절대 만료 시각 | 만료 여부와 정리 대상 세션을 조회할 수 있도록 별도 시각을 저장한다. |
+| `last_used_at` | Refresh Token이 마지막으로 사용된 시각 | 장기간 사용하지 않은 세션 만료와 이상 사용 탐지에 활용한다. |
+| `revoked_at` | 로그아웃 또는 보안 조치로 세션이 폐기된 시각 | 활성 세션은 `NULL`이며 값이 존재하면 더 이상 토큰 갱신을 허용하지 않는다. |
+| `revoke_reason` | 세션 폐기 사유 | 현재 필요한 폐기 사유를 제한하여 일관된 상태를 유지한다.<br>Refresh Token 회전은 세션 폐기가 아니므로 `ROTATED`를 제외한다. |
+| `created_at` | 로그인 세션 생성 시각 | 로그인 발생 시점을 자동 기록한다. |
+| `updated_at` | 세션 정보 최종 수정 시각 | 토큰 회전, 마지막 사용 시각 및 폐기 상태 변경 시점을 추적한다. |
 
 #### 설계 근거
 
@@ -210,22 +240,32 @@ Refresh Token 회전 이력과 탈취 토큰 재사용 내역을 장기간 감�
 |---|---|
 | 한글 테이블명 | 푸시 구독 |
 | 설명 | PWA와 Web Push API를 통해 사용자의 개별 기기에 알림을 발송하기 위한 구독 정보를 관리하는 테이블이다. |
-| 기능적 역할 | 알림 이벤트 발생 시 사용자의 활성 구독을 조회해 모든 등록 기기로 메시지를 발송한다. 페이지가 열려 있으면 React가, 백그라운드 또는 종료 상태에서는 Service Worker가 알림을 처리한다. |
+| 기능적 역할 | 알림 이벤트 발생 시 사용자의 활성 구독을 조회해 모든 등록 기기로 메시지를 발송한다.<br>페이지가 열려 있으면 React가, 백그라운드 또는 종료 상태에서는 Service Worker가 알림을 처리한다. |
 | 주요 관계 | 여러 기기 구독이 하나의 사용자를 참조하므로 `users`와 N:1 관계를 가진다. |
 | PK | `id` |
 | FK | `user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 푸시 구독 식별자 | 사용자별 다중 기기 구독을 구분하기 위해 대리키를 사용한다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 구독 소유 사용자 | 사용자별 활성 구독을 조회하기 위한 참조 키다. |
-| `registration_id` | `BIGINT` | `NOT NULL` | - | 별도로 관리되는 Web Push 등록 정보의 식별자 | 숫자형 내부 등록 ID를 참조한다는 전제의 타입이다. 실제 구독 객체 자체를 저장한다면 아래 확장 구조가 필요하다. |
-| `status` | `ENUM('ACTIVE', 'REVOKED')` | `NOT NULL; DEFAULT 'ACTIVE'` | - | 푸시 구독의 활성 또는 폐기 상태 | 허용 상태가 명확히 고정되어 있으므로 `ENUM`으로 무결성을 관리한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 구독 생성 시각 | 기기 등록 시점을 자동 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 구독 정보 최종 수정 시각 | 상태 또는 구독 정보의 변경 시점을 저장한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 구독 논리 삭제 시각 | 구독 이력을 유지하면서 발송 대상에서 제외하기 위해 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `registration_id` | `BIGINT` | `NOT NULL` | - |
+| `status` | `ENUM('ACTIVE', 'REVOKED')` | `NOT NULL; DEFAULT 'ACTIVE'` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 푸시 구독 식별자 | 사용자별 다중 기기 구독을 구분하기 위해 대리키를 사용한다. |
+| `user_id` | 구독 소유 사용자 | 사용자별 활성 구독을 조회하기 위한 참조 키다. |
+| `registration_id` | 별도로 관리되는 Web Push 등록 정보의 식별자 | 숫자형 내부 등록 ID를 참조한다는 전제의 타입이다. 실제 구독 객체 자체를 저장한다면 아래 확장 구조가 필요하다. |
+| `status` | 푸시 구독의 활성 또는 폐기 상태 | 허용 상태가 명확히 고정되어 있으므로 `ENUM`으로 무결성을 관리한다. |
+| `created_at` | 구독 생성 시각 | 기기 등록 시점을 자동 기록한다. |
+| `updated_at` | 구독 정보 최종 수정 시각 | 상태 또는 구독 정보의 변경 시점을 저장한다. |
+| `deleted_at` | 구독 논리 삭제 시각 | 구독 이력을 유지하면서 발송 대상에서 제외하기 위해 사용한다. |
 
 #### 설계 근거
 
@@ -246,20 +286,29 @@ Web Push API의 구독 객체를 DB에 직접 저장한다면 `registration_id`�
 | 한글 테이블명 | 외부 캘린더 연결 |
 | 설명 | 사용자의 외부 캘린더 연동 상태와 연결·해제 시각을 관리하는 테이블이다. |
 | 기능적 역할 | 외부 캘린더에서 수집된 일정을 이벤트와 알림 기능에 활용할 수 있도록 사용자별 연결 상태를 제공한다. |
-| 주요 관계 | 여러 캘린더 연결이 하나의 사용자를 참조하므로 `users`와 N:1 관계를 가진다. 사용자는 캘린더를 연결하지 않거나 여러 캘린더 연결을 가질 수 있다. |
+| 주요 관계 | 여러 캘린더 연결이 하나의 사용자를 참조하므로 `users`와 N:1 관계를 가진다.<br>사용자는 캘린더를 연결하지 않거나 여러 캘린더 연결을 가질 수 있다. |
 | PK | `id` |
 | FK | `user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 캘린더 연결 식별자 | 사용자별 여러 캘린더 연결을 독립적으로 관리하기 위해 대리키를 사용한다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 캘린더를 연결한 사용자 | 하나의 사용자에게 여러 연결을 허용하기 위해 PK가 아닌 FK로 사용한다. |
-| `status` | `ENUM('CONNECTED', 'DISCONNECTED', 'REAUTH_REQUIRED')` | `NOT NULL; DEFAULT 'DISCONNECTED'` | - | 연결됨, 연결 해제, 재인증 필요 상태 | 허용 상태가 정해져 있으므로 `ENUM`으로 유효값을 제한한다. |
-| `connected_at` | `DATETIME(6)` | `NULL` | - | 외부 캘린더가 연결된 시각 | 연결 전이거나 연결 이력이 없으면 `NULL`이다. |
-| `disconnected_at` | `DATETIME(6)` | `NULL` | - | 외부 캘린더 연결이 해제된 시각 | 연결 상태라면 `NULL`이고 연결 해제 시 시각을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 연결 정보 최종 수정 시각 | 연결 상태나 인증 상태의 변경 시점을 관리한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `status` | `ENUM('CONNECTED', 'DISCONNECTED', 'REAUTH_REQUIRED')` | `NOT NULL; DEFAULT 'DISCONNECTED'` | - |
+| `connected_at` | `DATETIME(6)` | `NULL` | - |
+| `disconnected_at` | `DATETIME(6)` | `NULL` | - |
+| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 캘린더 연결 식별자 | 사용자별 여러 캘린더 연결을 독립적으로 관리하기 위해 대리키를 사용한다. |
+| `user_id` | 캘린더를 연결한 사용자 | 하나의 사용자에게 여러 연결을 허용하기 위해 PK가 아닌 FK로 사용한다. |
+| `status` | 연결됨, 연결 해제, 재인증 필요 상태 | 허용 상태가 정해져 있으므로 `ENUM`으로 유효값을 제한한다. |
+| `connected_at` | 외부 캘린더가 연결된 시각 | 연결 전이거나 연결 이력이 없으면 `NULL`이다. |
+| `disconnected_at` | 외부 캘린더 연결이 해제된 시각 | 연결 상태라면 `NULL`이고 연결 해제 시 시각을 기록한다. |
+| `updated_at` | 연결 정보 최종 수정 시각 | 연결 상태나 인증 상태의 변경 시점을 관리한다. |
 
 #### 설계 근거
 
@@ -280,23 +329,35 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 한글 테이블명 | 사용자 취향 프로필 |
 | 설명 | AI 대화 분석 결과와 사용자가 온보딩에서 직접 선택한 취향·관심사·제한 정보를 관리하는 테이블이다. |
 | 기능적 역할 | 개인 상품 추천과 선물 추천에서 사용하는 사용자의 최신 취향 정보를 통합해 제공한다. |
-| 주요 관계 | `user_id`가 PK이자 FK이므로 `users`와 1:1 관계를 가진다. AI 대화 및 분석 결과를 바탕으로 갱신되고 추천 테이블 생성에 활용된다. |
+| 주요 관계 | `user_id`가 PK이자 FK이므로 `users`와 1:1 관계를 가진다.<br>AI 대화 및 분석 결과를 바탕으로 갱신되고 추천 테이블 생성에 활용된다. |
 | PK | `user_id` |
 | FK | `user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` | 취향 프로필 소유 사용자 | 사용자당 하나의 최신 프로필만 유지하기 위해 PK와 FK를 함께 사용한다. |
-| `recent_tastes` | `JSON` | `NOT NULL` | - | AI가 최근 대화에서 분석한 취향 키워드와 관련 데이터 | 분석 결과의 항목 수와 구조가 가변적이므로 `JSON`을 사용한다. |
-| `recent_interests` | `JSON` | `NOT NULL` | - | AI가 분석한 최근 관심사 | 관심사 목록과 부가 정보가 유동적이므로 `JSON`을 사용한다. |
-| `ai_summary` | `TEXT` | `NOT NULL` | - | AI가 생성한 사용자 취향 요약 | 분석 결과의 문장 길이가 일정하지 않으므로 `TEXT`를 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 취향 프로필 생성 시각 | 최초 생성 시점을 자동 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 취향 프로필 최종 갱신 시각 | 최신 AI 분석 결과가 반영된 시점을 확인한다. |
-| `selected_tastes` | `JSON` | `NULL; 최대 5개` | - | 사용자가 온보딩에서 직접 선택한 취향 키워드 | 선택 항목의 조합이 가변적이므로 `JSON`을 사용한다. 최대 개수는 애플리케이션에서 검증한다. |
-| `food_restrictions` | `JSON` | `NULL` | - | 알레르기, 식단 등 음식 관련 제한 키워드 | 복수의 가변 항목을 저장하기 위해 `JSON`을 사용한다. |
-| `unwanted_product` | `JSON` | `NULL` | - | 사용자가 추천받고 싶지 않은 상품 또는 조건 | 제외 대상의 종류와 개수가 가변적이므로 `JSON`을 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` |
+| `recent_tastes` | `JSON` | `NOT NULL` | - |
+| `recent_interests` | `JSON` | `NOT NULL` | - |
+| `ai_summary` | `TEXT` | `NOT NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `selected_tastes` | `JSON` | `NULL; 최대 5개` | - |
+| `food_restrictions` | `JSON` | `NULL` | - |
+| `unwanted_product` | `JSON` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 취향 프로필 소유 사용자 | 사용자당 하나의 최신 프로필만 유지하기 위해 PK와 FK를 함께 사용한다. |
+| `recent_tastes` | AI가 최근 대화에서 분석한 취향 키워드와 관련 데이터 | 분석 결과의 항목 수와 구조가 가변적이므로 `JSON`을 사용한다. |
+| `recent_interests` | AI가 분석한 최근 관심사 | 관심사 목록과 부가 정보가 유동적이므로 `JSON`을 사용한다. |
+| `ai_summary` | AI가 생성한 사용자 취향 요약 | 분석 결과의 문장 길이가 일정하지 않으므로 `TEXT`를 사용한다. |
+| `created_at` | 취향 프로필 생성 시각 | 최초 생성 시점을 자동 기록한다. |
+| `updated_at` | 취향 프로필 최종 갱신 시각 | 최신 AI 분석 결과가 반영된 시점을 확인한다. |
+| `selected_tastes` | 사용자가 온보딩에서 직접 선택한 취향 키워드 | 선택 항목의 조합이 가변적이므로 `JSON`을 사용한다. 최대 개수는 애플리케이션에서 검증한다. |
+| `food_restrictions` | 알레르기, 식단 등 음식 관련 제한 키워드 | 복수의 가변 항목을 저장하기 위해 `JSON`을 사용한다. |
+| `unwanted_product` | 사용자가 추천받고 싶지 않은 상품 또는 조건 | 제외 대상의 종류와 개수가 가변적이므로 `JSON`을 사용한다. |
 
 #### 설계 근거
 
@@ -319,27 +380,43 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 한글 테이블명 | 상품 |
 | 설명 | 크롤링 또는 외부 API를 통해 수집한 추천 대상 상품의 기본 정보, 가격, 판매처 및 구매 링크를 관리하는 테이블이다. |
 | 기능적 역할 | 개인 추천, 선물 추천, 클릭, 피드백 및 익명 질문 기능에서 공통으로 참조하는 상품 기준 정보를 제공한다. |
-| 주요 관계 | `personal_recommendations`, `gift_recommendations`, `product_clicks`, `product_feedbacks`, `anonymous_rooms`와 1:N 관계를 가진다. |
+| 주요 관계 | `personal_recommendations`, `gift_recommendations`, `product_clicks`,<br>`product_feedbacks`, `anonymous_rooms`와 1:N 관계를 가진다. |
 | PK | `id` |
 | FK | 없음 |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 서비스 내부 상품 식별자 | 외부 데이터 출처와 독립된 참조 기준을 제공하고 상품 증가를 수용하기 위해 사용한다. |
-| `external_id` | `VARCHAR(255)` | `NULL` | - | 외부 API가 제공한 상품 식별자 | 공급자별 식별자 형식이 다를 수 있어 문자열을 사용한다. 크롤링 상품은 외부 ID가 없어 `NULL`일 수 있다. |
-| `name` | `VARCHAR(300)` | `NOT NULL` | - | 상품명 | 비교적 긴 외부 상품명을 수용하도록 최대 길이를 설정한다. |
-| `category` | `VARCHAR(100)` | `NULL` | - | 상품 카테고리 | 외부 수집 데이터의 가변적인 카테고리 값을 수용한다. |
-| `description` | `TEXT` | `NULL` | - | 상품 상세 설명 | 설명 길이가 일정하지 않으므로 `TEXT`를 사용한다. |
-| `price` | `DECIMAL(12, 2)` | `NULL` | - | 상품 판매 가격 | 부동소수점 오차 없이 금액을 저장하기 위해 `DECIMAL`을 사용한다. |
-| `image_url` | `VARCHAR(2048)` | `NULL` | - | 상품 이미지 URL | 긴 외부 URL을 수용한다. |
-| `seller_name` | `VARCHAR(200)` | `NULL` | - | 판매처 또는 판매자 이름 | 판매처명의 가변 길이를 수용한다. |
-| `purchase_url` | `VARCHAR(2048)` | `NULL` | - | 상품 구매 페이지 URL | 외부 구매 링크의 최대 길이를 고려한다. |
-| `status` | `ENUM('ACTIVE', 'SOLD_OUT', 'UNAVAILABLE')` | `NOT NULL; DEFAULT 'ACTIVE'` | - | 판매 가능, 품절, 구매 페이지 이용 불가 상태 | 상태 추가 가능성이 낮고 값의 무결성이 중요하므로 `ENUM`을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 상품 레코드 생성 시각 | 상품이 최초 수집된 시점을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 상품 정보 최종 갱신 시각 | 재고, 가격, URL 등 외부 정보가 마지막으로 갱신된 시점을 기록한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 상품 논리 삭제 시각 | 과거 추천·클릭·피드백 참조를 유지하면서 신규 노출에서 제외한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `external_id` | `VARCHAR(255)` | `NULL` | - |
+| `name` | `VARCHAR(300)` | `NOT NULL` | - |
+| `category` | `VARCHAR(100)` | `NULL` | - |
+| `description` | `TEXT` | `NULL` | - |
+| `price` | `DECIMAL(12, 2)` | `NULL` | - |
+| `image_url` | `VARCHAR(2048)` | `NULL` | - |
+| `seller_name` | `VARCHAR(200)` | `NULL` | - |
+| `purchase_url` | `VARCHAR(2048)` | `NULL` | - |
+| `status` | `ENUM('ACTIVE', 'SOLD_OUT', 'UNAVAILABLE')` | `NOT NULL; DEFAULT 'ACTIVE'` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 서비스 내부 상품 식별자 | 외부 데이터 출처와 독립된 참조 기준을 제공하고 상품 증가를 수용하기 위해 사용한다. |
+| `external_id` | 외부 API가 제공한 상품 식별자 | 공급자별 식별자 형식이 다를 수 있어 문자열을 사용한다. 크롤링 상품은 외부 ID가 없어 `NULL`일 수 있다. |
+| `name` | 상품명 | 비교적 긴 외부 상품명을 수용하도록 최대 길이를 설정한다. |
+| `category` | 상품 카테고리 | 외부 수집 데이터의 가변적인 카테고리 값을 수용한다. |
+| `description` | 상품 상세 설명 | 설명 길이가 일정하지 않으므로 `TEXT`를 사용한다. |
+| `price` | 상품 판매 가격 | 부동소수점 오차 없이 금액을 저장하기 위해 `DECIMAL`을 사용한다. |
+| `image_url` | 상품 이미지 URL | 긴 외부 URL을 수용한다. |
+| `seller_name` | 판매처 또는 판매자 이름 | 판매처명의 가변 길이를 수용한다. |
+| `purchase_url` | 상품 구매 페이지 URL | 외부 구매 링크의 최대 길이를 고려한다. |
+| `status` | 판매 가능, 품절, 구매 페이지 이용 불가 상태 | 상태 추가 가능성이 낮고 값의 무결성이 중요하므로 `ENUM`을 사용한다. |
+| `created_at` | 상품 레코드 생성 시각 | 상품이 최초 수집된 시점을 기록한다. |
+| `updated_at` | 상품 정보 최종 갱신 시각 | 재고, 가격, URL 등 외부 정보가 마지막으로 갱신된 시점을 기록한다. |
+| `deleted_at` | 상품 논리 삭제 시각 | 과거 추천·클릭·피드백 참조를 유지하면서 신규 노출에서 제외한다. |
 
 #### 설계 근거
 
@@ -368,14 +445,23 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `user_id` | `BIGINT` | `NOT NULL` | PK(1), FK → `users.id` | 추천을 받는 사용자 | 사용자 중심 조회와 중복 방지를 위해 복합 PK의 첫 번째 컬럼으로 사용한다. |
-| `product_id` | `BIGINT` | `NOT NULL` | PK(2), FK → `products.id` | 추천된 상품 | 동일 사용자에게 같은 상품이 중복 저장되지 않도록 복합 PK에 포함한다. |
-| `score` | `DECIMAL(8, 6)` | `NOT NULL` | - | 사용자와 상품 간 추천 적합도 점수 | 정렬 결과의 정밀도와 재현성을 유지하기 위해 고정소수점을 사용한다. |
-| `reason` | `VARCHAR(500)` | `NULL` | - | 상품 추천 사유 | 사용자에게 노출하거나 추천 결과를 해석하는 짧은 설명을 저장한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 추천 결과 생성 시각 | 추천이 최초 생성된 시점을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 추천 결과 최종 갱신 시각 | 점수 또는 추천 사유가 갱신된 시점을 기록한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK(1), FK → `users.id` |
+| `product_id` | `BIGINT` | `NOT NULL` | PK(2), FK → `products.id` |
+| `score` | `DECIMAL(8, 6)` | `NOT NULL` | - |
+| `reason` | `VARCHAR(500)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 추천을 받는 사용자 | 사용자 중심 조회와 중복 방지를 위해 복합 PK의 첫 번째 컬럼으로 사용한다. |
+| `product_id` | 추천된 상품 | 동일 사용자에게 같은 상품이 중복 저장되지 않도록 복합 PK에 포함한다. |
+| `score` | 사용자와 상품 간 추천 적합도 점수 | 정렬 결과의 정밀도와 재현성을 유지하기 위해 고정소수점을 사용한다. |
+| `reason` | 상품 추천 사유 | 사용자에게 노출하거나 추천 결과를 해석하는 짧은 설명을 저장한다. |
+| `created_at` | 추천 결과 생성 시각 | 추천이 최초 생성된 시점을 기록한다. |
+| `updated_at` | 추천 결과 최종 갱신 시각 | 점수 또는 추천 사유가 갱신된 시점을 기록한다. |
 
 #### 설계 근거
 
@@ -404,15 +490,25 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `user_id` | `BIGINT` | `NOT NULL` | PK(1), FK → `users.id` | 선물 추천의 대상 사용자 | 사용자별 선물 추천 조회와 중복 방지를 위해 복합 PK의 첫 번째 컬럼으로 사용한다. |
-| `product_id` | `BIGINT` | `NOT NULL` | PK(2), FK → `products.id` | 선물로 추천된 상품 | 동일 대상 사용자에게 같은 상품이 중복 저장되지 않도록 복합 PK에 포함한다. |
-| `score` | `DECIMAL(8, 6)` | `NOT NULL` | - | 취향과 상품 간 선물 적합도 점수 | 정밀한 추천 순위를 재현하기 위해 고정소수점을 사용한다. |
-| `reason` | `VARCHAR(500)` | `NULL` | - | 해당 상품을 선물로 추천한 사유 | 추천 결과의 설명 가능성을 위해 짧은 서술형 내용을 저장한다. |
-| `taste_keywords` | `JSON` | `NULL` | - | 추천에 활용된 사용자 취향 키워드 | 키워드 개수와 구조가 가변적이므로 `JSON`을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 추천 결과 생성 시각 | 추천이 최초 생성된 시점을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 추천 결과 최종 갱신 시각 | 점수, 사유 또는 키워드가 갱신된 시점을 기록한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK(1), FK → `users.id` |
+| `product_id` | `BIGINT` | `NOT NULL` | PK(2), FK → `products.id` |
+| `score` | `DECIMAL(8, 6)` | `NOT NULL` | - |
+| `reason` | `VARCHAR(500)` | `NULL` | - |
+| `taste_keywords` | `JSON` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 선물 추천의 대상 사용자 | 사용자별 선물 추천 조회와 중복 방지를 위해 복합 PK의 첫 번째 컬럼으로 사용한다. |
+| `product_id` | 선물로 추천된 상품 | 동일 대상 사용자에게 같은 상품이 중복 저장되지 않도록 복합 PK에 포함한다. |
+| `score` | 취향과 상품 간 선물 적합도 점수 | 정밀한 추천 순위를 재현하기 위해 고정소수점을 사용한다. |
+| `reason` | 해당 상품을 선물로 추천한 사유 | 추천 결과의 설명 가능성을 위해 짧은 서술형 내용을 저장한다. |
+| `taste_keywords` | 추천에 활용된 사용자 취향 키워드 | 키워드 개수와 구조가 가변적이므로 `JSON`을 사용한다. |
+| `created_at` | 추천 결과 생성 시각 | 추천이 최초 생성된 시점을 기록한다. |
+| `updated_at` | 추천 결과 최종 갱신 시각 | 점수, 사유 또는 키워드가 갱신된 시점을 기록한다. |
 
 #### 설계 근거
 
@@ -441,20 +537,35 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 상품 클릭 및 후속 확인 레코드 식별자 | 사용자와 상품 조합의 상태를 독립적으로 관리하기 위해 대리키를 사용한다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 구매 링크를 클릭한 사용자 | 사용자별 클릭 및 후속 질문 대상을 조회한다. |
-| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id` | 클릭된 상품 | 상품별 클릭과 구매 전환 데이터를 집계한다. |
-| `recommendation_type` | `ENUM('SELF', 'FRIEND')` | `NOT NULL` | - | 본인 구매 추천 또는 친구 선물 추천 구분 | 클릭 경로가 두 종류로 고정되어 있으므로 `ENUM`을 사용한다. |
-| `clicked_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 가장 최근 구매 링크 클릭 시각 | 후속 질문 기준 시각으로 사용한다. 대기 중 재클릭하면 최신 시각으로 갱신한다. |
-| `follow_up_at` | `DATETIME(6)` | `NOT NULL; clicked_at + 7일` | - | 구매 여부 질문 예정 시각 | 배치 작업이 질문 대상을 직접 조회할 수 있도록 계산 결과를 저장한다. |
-| `follow_up_status` | `ENUM('PENDING', 'ASKED', 'ANSWERED')` | `NOT NULL; DEFAULT 'PENDING'` | - | 질문 대기, 질문 완료, 응답 완료 상태 | 정해진 후속 처리 단계를 DB에서 제한한다. |
-| `purchase_status` | `ENUM('NOT_SELECTED', 'PURCHASED', 'NOT_PURCHASED')` | `NOT NULL; DEFAULT 'NOT_SELECTED'` | - | 미응답, 구매함, 구매하지 않음 상태 | 구매 여부와 아직 선택하지 않은 상태를 명확히 구분한다. |
-| `answered_at` | `DATETIME(6)` | `NULL` | - | 사용자가 구매 여부에 응답한 시각 | 응답 전에는 `NULL`이고 응답 완료 시 기록한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 레코드 생성 시각 | 최초 클릭 기반 레코드 생성 시점을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 레코드 최종 갱신 시각 | 재클릭, 질문 또는 응답 상태의 변경 시점을 기록한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 레코드 논리 삭제 시각 | 분석 데이터의 이력을 유지하면서 업무 조회에서 제외한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id` |
+| `recommendation_type` | `ENUM('SELF', 'FRIEND')` | `NOT NULL` | - |
+| `clicked_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `follow_up_at` | `DATETIME(6)` | `NOT NULL; clicked_at + 7일` | - |
+| `follow_up_status` | `ENUM('PENDING', 'ASKED', 'ANSWERED')` | `NOT NULL; DEFAULT 'PENDING'` | - |
+| `purchase_status` | `ENUM('NOT_SELECTED', 'PURCHASED', 'NOT_PURCHASED')` | `NOT NULL; DEFAULT 'NOT_SELECTED'` | - |
+| `answered_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 상품 클릭 및 후속 확인 레코드 식별자 | 사용자와 상품 조합의 상태를 독립적으로 관리하기 위해 대리키를 사용한다. |
+| `user_id` | 구매 링크를 클릭한 사용자 | 사용자별 클릭 및 후속 질문 대상을 조회한다. |
+| `product_id` | 클릭된 상품 | 상품별 클릭과 구매 전환 데이터를 집계한다. |
+| `recommendation_type` | 본인 구매 추천 또는 친구 선물 추천 구분 | 클릭 경로가 두 종류로 고정되어 있으므로 `ENUM`을 사용한다. |
+| `clicked_at` | 가장 최근 구매 링크 클릭 시각 | 후속 질문 기준 시각으로 사용한다. 대기 중 재클릭하면 최신 시각으로 갱신한다. |
+| `follow_up_at` | 구매 여부 질문 예정 시각 | 배치 작업이 질문 대상을 직접 조회할 수 있도록 계산 결과를 저장한다. |
+| `follow_up_status` | 질문 대기, 질문 완료, 응답 완료 상태 | 정해진 후속 처리 단계를 DB에서 제한한다. |
+| `purchase_status` | 미응답, 구매함, 구매하지 않음 상태 | 구매 여부와 아직 선택하지 않은 상태를 명확히 구분한다. |
+| `answered_at` | 사용자가 구매 여부에 응답한 시각 | 응답 전에는 `NULL`이고 응답 완료 시 기록한다. |
+| `created_at` | 레코드 생성 시각 | 최초 클릭 기반 레코드 생성 시점을 기록한다. |
+| `updated_at` | 레코드 최종 갱신 시각 | 재클릭, 질문 또는 응답 상태의 변경 시점을 기록한다. |
+| `deleted_at` | 레코드 논리 삭제 시각 | 분석 데이터의 이력을 유지하면서 업무 조회에서 제외한다. |
 
 #### 설계 근거
 
@@ -477,24 +588,36 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 한글 테이블명 | 상품 피드백 |
 | 설명 | 특정 상품에 대한 사용자의 긍정·부정 평가와 부정 사유를 관리하는 테이블이다. |
 | 기능적 역할 | 사용자별 상품 선호 정보를 수집하고 이후 추천 결과 및 AI 학습 데이터에 활용한다. |
-| 주요 관계 | 여러 피드백이 하나의 사용자와 상품을 각각 참조하므로 `users`, `products`와 N:1 관계를 가진다. `(user_id, product_id)` UK를 통해 사용자 한 명이 상품 하나에 하나의 현재 피드백만 가지도록 제한한다. |
+| 주요 관계 | 여러 피드백이 하나의 사용자와 상품을 각각 참조하므로 `users`, `products`와 N:1 관계를 가진다.<br>`(user_id, product_id)` UK를 통해 사용자 한 명이 상품 하나에 하나의 현재 피드백만 가지도록 제한한다. |
 | PK | `id` |
 | FK | `user_id` → `users.id`, `product_id` → `products.id` |
 | UK | (`user_id`, `product_id`) — README 설계 의도이며 실제 DDL에 추가 필요 |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-|---|---|---|---|---|---|
-| `id` | `BIGINT` | `NOT NULL` | PK | 상품 피드백 식별자 | JPA에서 복합키를 처리하는 복잡도를 줄이고 쓰기 중심 테이블의 행을 단순하게 식별하기 위해 대리키를 사용한다. |
-| `user_id` | `BIGINT` | `NOT NULL; product_id와 복합 UNIQUE` | FK → `users.id` | 피드백 작성 사용자 | 사용자-상품 조합의 유일성을 보장하면서 사용자 참조를 유지한다. |
-| `product_id` | `BIGINT` | `NOT NULL; user_id와 복합 UNIQUE` | FK → `products.id` | 피드백 대상 상품 | 사용자-상품 조합의 유일성을 보장하면서 상품 참조를 유지한다. |
-| `feedback_type` | `ENUM('POSITIVE', 'NEGATIVE')` | `NOT NULL` | - | 상품에 대한 긍정 또는 부정 평가 | 허용 상태가 두 종류로 고정되어 있으므로 `ENUM`을 사용한다. |
-| `dislike_reason` | `VARCHAR(500)` | `NULL` | - | 부정 평가 사유 | 부정 피드백에서만 선택적으로 입력하므로 `NULL`을 허용한다. |
-| `is_anonymous` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 피드백 표시 시 작성자 익명 처리 여부 | 익명 여부를 참·거짓으로 표현한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 피드백 생성 시각 | 피드백이 최초 등록된 시점을 기록한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 피드백 최종 수정 시각 | 평가나 부정 사유가 수정된 시점을 기록한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 피드백 논리 삭제 시각 | 피드백 이력을 보존하면서 일반 조회에서 제외한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL; product_id와 복합 UNIQUE` | FK → `users.id` |
+| `product_id` | `BIGINT` | `NOT NULL; user_id와 복합 UNIQUE` | FK → `products.id` |
+| `feedback_type` | `ENUM('POSITIVE', 'NEGATIVE')` | `NOT NULL` | - |
+| `dislike_reason` | `VARCHAR(500)` | `NULL` | - |
+| `is_anonymous` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 상품 피드백 식별자 | JPA에서 복합키를 처리하는 복잡도를 줄이고 쓰기 중심 테이블의 행을 단순하게 식별하기 위해 대리키를 사용한다. |
+| `user_id` | 피드백 작성 사용자 | 사용자-상품 조합의 유일성을 보장하면서 사용자 참조를 유지한다. |
+| `product_id` | 피드백 대상 상품 | 사용자-상품 조합의 유일성을 보장하면서 상품 참조를 유지한다. |
+| `feedback_type` | 상품에 대한 긍정 또는 부정 평가 | 허용 상태가 두 종류로 고정되어 있으므로 `ENUM`을 사용한다. |
+| `dislike_reason` | 부정 평가 사유 | 부정 피드백에서만 선택적으로 입력하므로 `NULL`을 허용한다. |
+| `is_anonymous` | 피드백 표시 시 작성자 익명 처리 여부 | 익명 여부를 참·거짓으로 표현한다. |
+| `created_at` | 피드백 생성 시각 | 피드백이 최초 등록된 시점을 기록한다. |
+| `updated_at` | 피드백 최종 수정 시각 | 평가나 부정 사유가 수정된 시점을 기록한다. |
+| `deleted_at` | 피드백 논리 삭제 시각 | 피드백 이력을 보존하면서 일반 조회에서 제외한다. |
 
 #### 설계 근거
 
@@ -524,16 +647,27 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` | 약관에 동의한 사용자의 식별자 | `users.id`와 동일한 타입을 사용하여 FK 관계를 일관되게 유지한다. |
-| `consent_id` | `BIGINT` | `NOT NULL` | PK, FK → `consent_types_id` | 사용자가 동의하거나 동의하지 않은 항목의 식별자 | 동의 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `consent_types`의 식별자를 참조하여 동의 항목의 추가·수정에 대응한다. |
-| `policy_version` | `VARCHAR(50)` | `NOT NULL` | - | 해당 동의가 이루어질 당시 적용된 약관 또는 정책의 버전 | 정책 버전은 숫자뿐 아니라 `v1.0`, `2026-09-01` 등 다양한 표현을 사용할 수 있어 문자열 타입으로 저장한다. |
-| `agreed_at` | `DATETIME(6)` | `NULL` | - | 사용자가 해당 정책에 동의한 시각 | 동의하지 않은 상태를 표현할 수 있도록 `NULL`을 허용하며, 마이크로초 단위까지 기록하기 위해 `DATETIME(6)`을 사용한다. |
-| `withdrawn_at` | `DATETIME(6)` | `NULL` | - | 사용자가 기존 동의를 철회한 시각 | 아직 철회하지 않은 경우를 표현하기 위해 `NULL`을 허용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 사용자 동의 레코드가 최초 생성된 시각 | 사용자 동의 레코드가 최초 생성된 시각 |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 사용자 동의 정보가 마지막으로 변경된 시각 | 사용자 동의 정보가 마지막으로 변경된 시각 |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 동의 정보를 논리적으로 삭제한 시각 | 동의 정보를 논리적으로 삭제한 시각 |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` |
+| `consent_id` | `BIGINT` | `NOT NULL` | PK, FK → `consent_types_id` |
+| `policy_version` | `VARCHAR(50)` | `NOT NULL` | - |
+| `agreed_at` | `DATETIME(6)` | `NULL` | - |
+| `withdrawn_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 약관에 동의한 사용자의 식별자 | `users.id`와 동일한 타입을 사용하여 FK 관계를 일관되게 유지한다. |
+| `consent_id` | 사용자가 동의하거나 동의하지 않은 항목의 식별자 | 동의 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `consent_types`의 식별자를 참조하여 동의 항목의 추가·수정에 대응한다. |
+| `policy_version` | 해당 동의가 이루어질 당시 적용된 약관 또는 정책의 버전 | 정책 버전은 숫자뿐 아니라 `v1.0`, `2026-09-01` 등 다양한 표현을 사용할 수 있어 문자열 타입으로 저장한다. |
+| `agreed_at` | 사용자가 해당 정책에 동의한 시각 | 동의하지 않은 상태를 표현할 수 있도록 `NULL`을 허용하며, 마이크로초 단위까지 기록하기 위해 `DATETIME(6)`을 사용한다. |
+| `withdrawn_at` | 사용자가 기존 동의를 철회한 시각 | 아직 철회하지 않은 경우를 표현하기 위해 `NULL`을 허용한다. |
+| `created_at` | 사용자 동의 레코드가 최초 생성된 시각 | 사용자 동의 레코드가 최초 생성된 시각 |
+| `updated_at` | 사용자 동의 정보가 마지막으로 변경된 시각 | 사용자 동의 정보가 마지막으로 변경된 시각 |
+| `deleted_at` | 동의 정보를 논리적으로 삭제한 시각 | 동의 정보를 논리적으로 삭제한 시각 |
 
 #### 설계 근거
 
@@ -571,16 +705,27 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 알림 종류를 식별하는 고유 식별자 | 알림 종류를 다른 테이블에서 FK로 참조하기 위한 대리키이며, 향후 알림 종류 증가에 충분한 범위를 확보하기 위해 `BIGINT`를 사용한다. |
-| `code` | `VARCHAR(30)` | `NOT NULL` | UK | 애플리케이션에서 알림 종류를 식별하기 위해 사용하는 코드 | `CHAT`, `EVENT`, `FRIEND_JOIN` 등 사람이 읽을 수 있고 코드 레벨에서 활용 가능한 문자열 값을 저장하기 위해 `VARCHAR`를 사용한다. |
-| `name` | `VARCHAR(50)` | `NOT NULL` | - | 사용자 또는 관리자 화면에서 사용할 알림 종류의 이름 | 알림 종류의 표시명을 저장하며 길이가 제한적인 문자열 데이터이므로 `VARCHAR(50)`을 사용한다. |
-| `is_configurable` | `BOOLEAN` | `NOT NULL; DEFAULT TRUE` | - | 사용자가 해당 알림의 수신 여부를 직접 설정할 수 있는지 여부 | 설정 가능/불가능의 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
-| `is_activated` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 해당 알림 종류가 현재 서비스에서 활성화되어 있는지 여부 | 알림 종류의 활성/비활성 두 상태를 표현하기 위해 `BOOLEAN`을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 알림 종류가 최초 등록된 시각 | 생성 시점을 자동으로 기록하고 서비스의 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 알림 종류가 논리적으로 삭제된 시각 | 기존 알림 데이터와의 참조 관계를 유지하면서 사용하지 않는 알림 종류를 논리적으로 삭제하기 위해 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 알림 종류 정보가 마지막으로 수정된 시각 | 수정되지 않은 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `code` | `VARCHAR(30)` | `NOT NULL` | UK |
+| `name` | `VARCHAR(50)` | `NOT NULL` | - |
+| `is_configurable` | `BOOLEAN` | `NOT NULL; DEFAULT TRUE` | - |
+| `is_activated` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 알림 종류를 식별하는 고유 식별자 | 알림 종류를 다른 테이블에서 FK로 참조하기 위한 대리키이며, 향후 알림 종류 증가에 충분한 범위를 확보하기 위해 `BIGINT`를 사용한다. |
+| `code` | 애플리케이션에서 알림 종류를 식별하기 위해 사용하는 코드 | `CHAT`, `EVENT`, `FRIEND_JOIN` 등 사람이 읽을 수 있고 코드 레벨에서 활용 가능한 문자열 값을 저장하기 위해 `VARCHAR`를 사용한다. |
+| `name` | 사용자 또는 관리자 화면에서 사용할 알림 종류의 이름 | 알림 종류의 표시명을 저장하며 길이가 제한적인 문자열 데이터이므로 `VARCHAR(50)`을 사용한다. |
+| `is_configurable` | 사용자가 해당 알림의 수신 여부를 직접 설정할 수 있는지 여부 | 설정 가능/불가능의 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
+| `is_activated` | 해당 알림 종류가 현재 서비스에서 활성화되어 있는지 여부 | 알림 종류의 활성/비활성 두 상태를 표현하기 위해 `BOOLEAN`을 사용한다. |
+| `created_at` | 알림 종류가 최초 등록된 시각 | 생성 시점을 자동으로 기록하고 서비스의 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `deleted_at` | 알림 종류가 논리적으로 삭제된 시각 | 기존 알림 데이터와의 참조 관계를 유지하면서 사용하지 않는 알림 종류를 논리적으로 삭제하기 위해 사용한다. |
+| `updated_at` | 알림 종류 정보가 마지막으로 수정된 시각 | 수정되지 않은 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
 
 #### 설계 근거
 
@@ -621,14 +766,23 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` | 알림 설정을 보유한 사용자의 식별자 | `users.id`와 동일한 타입을 사용하여 FK 관계를 일관되게 유지한다. |
-| `notification_type_id` | `BIGINT` | `NOT NULL` | PK, FK → `notification_types.id` | 사용자가 수신 여부를 설정한 알림 종류의 식별자 | 알림 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `notification_types`의 식별자를 참조하여 알림 종류 변경 및 확장에 대응한다. |
-| `is_enabled` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 해당 알림 종류에 대해 사용자가 알림 수신을 허용했는지 여부 | 수신 허용/비허용의 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 사용자 알림 설정이 최초 생성된 시각 | 생성 시점을 자동 기록하고 다른 시간 컬럼과 타입 및 정밀도를 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 사용자 알림 설정이 마지막으로 변경된 시각 | 설정 변경이 발생하지 않은 초기 상태와 수정된 상태를 구분할 수 있도록 `NULL`을 허용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 사용자 알림 설정이 논리적으로 삭제된 시각 | 데이터의 물리적 삭제 없이 비활성 또는 삭제 상태를 표현하기 위해 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` |
+| `notification_type_id` | `BIGINT` | `NOT NULL` | PK, FK → `notification_types.id` |
+| `is_enabled` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 알림 설정을 보유한 사용자의 식별자 | `users.id`와 동일한 타입을 사용하여 FK 관계를 일관되게 유지한다. |
+| `notification_type_id` | 사용자가 수신 여부를 설정한 알림 종류의 식별자 | 알림 종류를 문자열이나 ENUM으로 직접 저장하지 않고 `notification_types`의 식별자를 참조하여 알림 종류 변경 및 확장에 대응한다. |
+| `is_enabled` | 해당 알림 종류에 대해 사용자가 알림 수신을 허용했는지 여부 | 수신 허용/비허용의 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
+| `created_at` | 사용자 알림 설정이 최초 생성된 시각 | 생성 시점을 자동 기록하고 다른 시간 컬럼과 타입 및 정밀도를 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 사용자 알림 설정이 마지막으로 변경된 시각 | 설정 변경이 발생하지 않은 초기 상태와 수정된 상태를 구분할 수 있도록 `NULL`을 허용한다. |
+| `deleted_at` | 사용자 알림 설정이 논리적으로 삭제된 시각 | 데이터의 물리적 삭제 없이 비활성 또는 삭제 상태를 표현하기 위해 사용한다. |
 
 #### 설계 근거
 
@@ -665,18 +819,25 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 | 한글 테이블명 | 친구 관계 |
 | 설명 | 서비스 사용자 간의 친구 관계를 사용자 관점에서 관리하는 테이블 |
 | 기능적 역할 | 특정 사용자가 등록한 친구를 관리하고, 친구 즐겨찾기 여부 및 친구를 기준으로 하는 이벤트·추천 등의 기능에서 친구 관계를 식별할 수 있도록 한다. |
-| 주요 관계 | `users` 1 : N `friends` (`owner_user_id` 기준), `users` 1 : N `friends` (`friend_user_id` 기준), `friends` 1 : N `events` |
+| 주요 관계 | `users` 1 : N `friends` (`owner_user_id` 기준),<br>`users` 1 : N `friends` (`friend_user_id` 기준), `friends` 1 : N `events` |
 | PK | `id` |
 | FK | `owner_user_id` → `users.id`, `friend_user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 친구 관계를 식별하는 고유 식별자 | 친구 관계 자체를 다른 테이블에서 독립적으로 참조할 수 있도록 대리키를 사용하며, 다른 주요 식별자와 타입을 통일하기 위해 `BIGINT`를 사용한다. |
-| `owner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` , UK | 친구 관계를 소유하는 사용자의 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
-| `friend_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` ,UK | `owner_user_id` 사용자가 친구로 등록한 사용자의 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
-| `is_favorite` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 해당 친구를 즐겨찾기로 지정했는지 여부 | 즐겨찾기/일반의 두 가지 상태만 필요하므로 `BOOLEAN`을 사용하며, 친구 등록 시 기본적으로 일반 친구가 되도록 `FALSE`를 기본값으로 설정한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `owner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` , UK |
+| `friend_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` ,UK |
+| `is_favorite` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 친구 관계를 식별하는 고유 식별자 | 친구 관계 자체를 다른 테이블에서 독립적으로 참조할 수 있도록 대리키를 사용하며, 다른 주요 식별자와 타입을 통일하기 위해 `BIGINT`를 사용한다. |
+| `owner_user_id` | 친구 관계를 소유하는 사용자의 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
+| `friend_user_id` | `owner_user_id` 사용자가 친구로 등록한 사용자의 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
+| `is_favorite` | 해당 친구를 즐겨찾기로 지정했는지 여부 | 즐겨찾기/일반의 두 가지 상태만 필요하므로 `BOOLEAN`을 사용하며, 친구 등록 시 기본적으로 일반 친구가 되도록 `FALSE`를 기본값으로 설정한다. |
 
 #### 설계 근거
 
@@ -719,19 +880,33 @@ OAuth Access Token이나 Refresh Token을 저장해야 한다면 현재 상태 �
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 이벤트를 식별하는 고유 식별자 | 이벤트가 알림 등 다른 테이블에서 독립적으로 참조되는 엔티티이므로 단일 대리키를 사용한다. 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `user_id` | `BIGINT` | `NULL` | FK → `users.id` | 이벤트와 직접 연관된 사용자의 식별자 | 사용자 본인의 일정 등 사용자 기반 이벤트를 연결하기 위해 사용하며, 모든 이벤트가 사용자 본인에게 직접 귀속되는 것은 아니므로 `NULL`을 허용한다. |
-| `friend_id` | `BIGINT` | `NULL` | FK → `friends.id` | 이벤트와 연관된 친구 관계의 식별자 | 친구 생일이나 친구 관련 기념일 등 친구 기준 이벤트를 식별하기 위해 `friends.id`를 참조한다. 사용자 본인 이벤트에서는 필요하지 않을 수 있으므로 `NULL`을 허용한다. |
-| `source_type` | `VARCHAR(30)` | `NOT NULL` | - | 이벤트가 생성된 출처를 나타내는 코드 | 이벤트 출처가 서비스 운영 과정에서 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR`에 코드 값을 저장하고 애플리케이션의 Enum 또는 상수로 관리한다. |
-| `event_type` | `VARCHAR(30)` | `NOT NULL` | - | 이벤트의 종류를 나타내는 코드 | 생일, 기념일, 일정, 공휴일 등 이벤트 종류가 향후 확장될 가능성을 고려하여 DB ENUM 대신 `VARCHAR` + 애플리케이션 코드 Enum 방식으로 관리한다. |
-| `external_event_id` | `VARCHAR(255)` | `NULL` | - | 외부 캘린더 또는 외부 서비스에서 이벤트를 식별하기 위한 ID | 외부 서비스별 식별자의 형식과 길이가 다를 수 있으므로 가변 길이 문자열 타입을 사용한다. 서비스 내부에서 직접 생성된 이벤트에는 필요하지 않을 수 있어 `NULL`을 허용한다. |
-| `title` | `VARCHAR(255)` | `NOT NULL` | - | 이벤트의 제목 | 일정 및 이벤트 제목은 비교적 길이가 제한된 문자열 데이터이므로 `VARCHAR(255)`를 사용한다. |
-| `event_date` | `DATE` | `NOT NULL` | - | 이벤트가 발생하는 날짜 | 현재 이벤트 기능에서는 시간보다 날짜 자체가 중요하므로 시간 정보를 포함하지 않는 `DATE` 타입을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 이벤트 데이터가 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스의 시간 컬럼 규칙을 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 이벤트 정보가 마지막으로 수정된 시각 | 아직 수정되지 않은 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 이벤트가 논리적으로 삭제된 시각 | 기존 알림 및 외부 연동 데이터와의 관계를 보존하면서 이벤트를 비활성화할 수 있도록 Soft Delete 방식으로 관리한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NULL` | FK → `users.id` |
+| `friend_id` | `BIGINT` | `NULL` | FK → `friends.id` |
+| `source_type` | `VARCHAR(30)` | `NOT NULL` | - |
+| `event_type` | `VARCHAR(30)` | `NOT NULL` | - |
+| `external_event_id` | `VARCHAR(255)` | `NULL` | - |
+| `title` | `VARCHAR(255)` | `NOT NULL` | - |
+| `event_date` | `DATE` | `NOT NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 이벤트를 식별하는 고유 식별자 | 이벤트가 알림 등 다른 테이블에서 독립적으로 참조되는 엔티티이므로 단일 대리키를 사용한다.<br>서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
+| `user_id` | 이벤트와 직접 연관된 사용자의 식별자 | 사용자 본인의 일정 등 사용자 기반 이벤트를 연결하기 위해 사용하며, 모든 이벤트가 사용자 본인에게 직접 귀속되는 것은 아니므로 `NULL`을 허용한다. |
+| `friend_id` | 이벤트와 연관된 친구 관계의 식별자 | 친구 생일이나 친구 관련 기념일 등 친구 기준 이벤트를 식별하기 위해 `friends.id`를 참조한다.<br>사용자 본인 이벤트에서는 필요하지 않을 수 있으므로 `NULL`을 허용한다. |
+| `source_type` | 이벤트가 생성된 출처를 나타내는 코드 | 이벤트 출처가 서비스 운영 과정에서 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR`에 코드 값을 저장하고 애플리케이션의 Enum 또는 상수로 관리한다. |
+| `event_type` | 이벤트의 종류를 나타내는 코드 | 생일, 기념일, 일정, 공휴일 등 이벤트 종류가 향후 확장될 가능성을 고려하여 DB ENUM 대신 `VARCHAR` + 애플리케이션 코드 Enum 방식으로 관리한다. |
+| `external_event_id` | 외부 캘린더 또는 외부 서비스에서 이벤트를 식별하기 위한 ID | 외부 서비스별 식별자의 형식과 길이가 다를 수 있으므로 가변 길이 문자열 타입을 사용한다.<br>서비스 내부에서 직접 생성된 이벤트에는 필요하지 않을 수 있어 `NULL`을 허용한다. |
+| `title` | 이벤트의 제목 | 일정 및 이벤트 제목은 비교적 길이가 제한된 문자열 데이터이므로 `VARCHAR(255)`를 사용한다. |
+| `event_date` | 이벤트가 발생하는 날짜 | 현재 이벤트 기능에서는 시간보다 날짜 자체가 중요하므로 시간 정보를 포함하지 않는 `DATE` 타입을 사용한다. |
+| `created_at` | 이벤트 데이터가 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스의 시간 컬럼 규칙을 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 이벤트 정보가 마지막으로 수정된 시각 | 아직 수정되지 않은 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
+| `deleted_at` | 이벤트가 논리적으로 삭제된 시각 | 기존 알림 및 외부 연동 데이터와의 관계를 보존하면서 이벤트를 비활성화할 수 있도록 Soft Delete 방식으로 관리한다. |
 
 #### 설계 근거
 
@@ -784,16 +959,27 @@ DB ENUM을 사용할 경우 값 추가·수정·삭제가 스키마 변경 작�
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 알림 종류를 식별하는 고유 식별자 | 다른 테이블에서 알림 종류를 안정적으로 참조하기 위한 대리키로 사용하며, 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `type` | `VARCHAR(30)` | `NOT NULL` | UK | 애플리케이션에서 알림 종류를 식별하기 위한 타입 코드 | 알림 종류는 운영 중 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR`로 저장하고 애플리케이션 코드 Enum으로 허용 값을 관리한다. |
-| `name` | `VARCHAR(50)` | `NOT NULL` | - | 화면 또는 관리자 기능에서 표시할 알림 종류의 이름 | 사용자에게 표시되는 명칭은 내부 식별용 타입과 분리하여 관리하며, 비교적 짧은 문자열이므로 `VARCHAR(50)`을 사용한다. |
-| `is_configurable` | `BOOLEAN` | `NOT NULL; DEFAULT TRUE` | - | 사용자가 해당 알림의 수신 여부를 직접 설정할 수 있는지 여부 | 사용자 설정 가능/불가능 두 상태만 필요하므로 `BOOLEAN`을 사용한다. 향후 필수 알림 유형을 지원하기 위해 별도 정책 컬럼으로 분리한다. |
-| `is_activated` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 해당 알림 종류가 현재 서비스에서 활성화되어 있는지 여부 | 활성/비활성 두 상태를 표현하기 위해 `BOOLEAN`을 사용하며, 알림 종류를 물리적으로 삭제하지 않고 운영 상태를 제어할 수 있도록 한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 알림 종류가 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 알림 종류 정보가 마지막으로 수정된 시각 | 수정 이력이 없는 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 알림 종류가 논리적으로 삭제된 시각 | 기존 알림 및 사용자 설정 데이터와의 참조 관계를 유지하면서 신규 사용만 중단할 수 있도록 Soft Delete 방식으로 관리한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `type` | `VARCHAR(30)` | `NOT NULL` | UK |
+| `name` | `VARCHAR(50)` | `NOT NULL` | - |
+| `is_configurable` | `BOOLEAN` | `NOT NULL; DEFAULT TRUE` | - |
+| `is_activated` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 알림 종류를 식별하는 고유 식별자 | 다른 테이블에서 알림 종류를 안정적으로 참조하기 위한 대리키로 사용하며, 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
+| `type` | 애플리케이션에서 알림 종류를 식별하기 위한 타입 코드 | 알림 종류는 운영 중 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR`로 저장하고 애플리케이션 코드 Enum으로 허용 값을 관리한다. |
+| `name` | 화면 또는 관리자 기능에서 표시할 알림 종류의 이름 | 사용자에게 표시되는 명칭은 내부 식별용 타입과 분리하여 관리하며, 비교적 짧은 문자열이므로 `VARCHAR(50)`을 사용한다. |
+| `is_configurable` | 사용자가 해당 알림의 수신 여부를 직접 설정할 수 있는지 여부 | 사용자 설정 가능/불가능 두 상태만 필요하므로 `BOOLEAN`을 사용한다.<br>향후 필수 알림 유형을 지원하기 위해 별도 정책 컬럼으로 분리한다. |
+| `is_activated` | 해당 알림 종류가 현재 서비스에서 활성화되어 있는지 여부 | 활성/비활성 두 상태를 표현하기 위해 `BOOLEAN`을 사용하며, 알림 종류를 물리적으로 삭제하지 않고 운영 상태를 제어할 수 있도록 한다. |
+| `created_at` | 알림 종류가 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 알림 종류 정보가 마지막으로 수정된 시각 | 수정 이력이 없는 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
+| `deleted_at` | 알림 종류가 논리적으로 삭제된 시각 | 기존 알림 및 사용자 설정 데이터와의 참조 관계를 유지하면서 신규 사용만 중단할 수 있도록 Soft Delete 방식으로 관리한다. |
 
 #### 설계 근거
 
@@ -840,14 +1026,23 @@ DB ENUM으로 관리할 경우 허용되는 값을 DB 수준에서 명확히 제
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` | 알림 설정의 대상이 되는 사용자 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
-| `notification_type_id` | `BIGINT` | `NOT NULL` | PK, FK → `notification_types.id` | 사용자가 설정한 알림 종류의 식별자 | `notification_types.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
-| `is_enabled` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - | 해당 알림 종류에 대해 사용자가 수신을 허용했는지 여부 | 수신/미수신 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 사용자 알림 설정이 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 사용자 알림 설정이 마지막으로 변경된 시각 | 설정 변경 이력이 없는 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 사용자 알림 설정이 논리적으로 삭제된 시각 | 설정 이력을 보존하거나 복구 가능성을 고려하여 Soft Delete 용도로 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `user_id` | `BIGINT` | `NOT NULL` | PK, FK → `users.id` |
+| `notification_type_id` | `BIGINT` | `NOT NULL` | PK, FK → `notification_types.id` |
+| `is_enabled` | `BOOLEAN` | `NOT NULL; DEFAULT FALSE` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `user_id` | 알림 설정의 대상이 되는 사용자 식별자 | `users.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
+| `notification_type_id` | 사용자가 설정한 알림 종류의 식별자 | `notification_types.id`를 참조하는 FK이므로 동일한 `BIGINT` 타입을 사용한다. |
+| `is_enabled` | 해당 알림 종류에 대해 사용자가 수신을 허용했는지 여부 | 수신/미수신 두 상태만 필요하므로 `BOOLEAN`을 사용한다. |
+| `created_at` | 사용자 알림 설정이 최초 생성된 시각 | 생성 시점을 자동 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 사용자 알림 설정이 마지막으로 변경된 시각 | 설정 변경 이력이 없는 초기 상태를 구분할 수 있도록 `NULL`을 허용한다. |
+| `deleted_at` | 사용자 알림 설정이 논리적으로 삭제된 시각 | 설정 이력을 보존하거나 복구 가능성을 고려하여 Soft Delete 용도로 사용한다. |
 
 #### 설계 근거
 
@@ -884,25 +1079,39 @@ DB ENUM으로 관리할 경우 허용되는 값을 DB 수준에서 명확히 제
 | 한글 테이블명 | 알림 |
 | 설명 | 사용자에게 전달되는 실제 알림 데이터를 저장하는 테이블 |
 | 기능적 역할 | 이벤트, 사용자 활동, 익명 대화 등 서비스 내 다양한 행위로 인해 생성된 알림을 수신자 기준으로 저장하고, 알림 종류·읽음 여부·유효기간 등을 관리한다. |
-| 주요 관계 | `events` 1 : N `notifications`, `users` 1 : N `notifications` (`sender_user_id` 기준), `users` 1 : N `notifications` (`receiver_user_id` 기준), `anonymous_rooms` 1 : N `notifications`, `notification_types` 1 : N `notifications` |
+| 주요 관계 | `events` 1 : N `notifications`, `users` 1 : N `notifications` (`sender_user_id` 기준),<br>`users` 1 : N `notifications` (`receiver_user_id` 기준),<br>`anonymous_rooms` 1 : N `notifications`, `notification_types` 1 : N `notifications` |
 | PK | `id` |
-| FK | `event_id` → `events.id`, `sender_user_id` → `users.id`, `receiver_user_id` → `users.id`, `anonymous_room_id` → `anonymous_rooms.id`, `notification_type_id` → `notification_types.id` |
+| FK | `event_id` → `events.id`, `sender_user_id` → `users.id`,<br>`receiver_user_id` → `users.id`, `anonymous_room_id` → `anonymous_rooms.id`,<br>`notification_type_id` → `notification_types.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 알림을 식별하는 고유 식별자 | 각 알림은 독립적인 데이터로 생성되고 조회·읽음 처리 등의 대상이 되므로 단일 대리키를 사용한다. 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `event_id` | `BIGINT` | `NULL` | FK → `events.id` | 해당 알림을 발생시킨 이벤트의 식별자 | 생일, 기념일, 일정 등의 이벤트 기반 알림을 원본 이벤트와 연결하기 위해 사용한다. 모든 알림이 이벤트에서 발생하는 것은 아니므로 `NULL`을 허용한다. |
-| `sender_user_id` | `BIGINT` | `NULL` | FK → `users.id` | 알림을 발생시킨 사용자 또는 발신 사용자의 식별자 | 친구 가입, 콕 찌르기, 메시지 등 사용자 행동에 의해 생성되는 알림에서 발신자를 식별하기 위해 사용한다. 시스템 또는 이벤트 기반 알림에서는 발신 사용자가 없을 수 있으므로 `NULL`을 허용한다. |
-| `receiver_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 알림을 수신하는 사용자의 식별자 | 모든 알림은 특정 사용자에게 전달되므로 반드시 존재해야 하며 `users.id`를 참조한다. |
-| `anonymous_room_id` | `BIGINT` | `NULL` | FK → `anonymous_rooms.id` | 익명 대화와 관련된 알림의 대화방 식별자 | 익명 질문이나 답변 등 익명 대화에서 발생한 알림을 해당 대화방과 연결하기 위해 사용하며, 일반 알림에서는 필요하지 않아 `NULL`을 허용한다. |
-| `notification_type_id` | `BIGINT` | `NOT NULL` | FK → `notification_types.id` | 알림의 종류를 식별하는 식별자 | 알림 종류 자체의 속성과 정책은 `notification_types`에서 관리하고, 실제 알림에서는 해당 마스터 데이터의 식별자만 참조하도록 한다. |
-| `title` | `VARCHAR(255)` | `NOT NULL` | - | 알림 목록에 표시되는 제목 | 사용자에게 표시되는 비교적 짧은 문자열이므로 `VARCHAR(255)`를 사용한다. |
-| `content` | `VARCHAR(500)` | `NULL` | - | 알림의 간단한 상세 내용 | 알림 목록에서 제목과 함께 표시할 보조 설명을 저장하며, 짧은 안내 문구 수준으로 제한하기 위해 `VARCHAR(500)`을 사용한다. 내용이 필요 없는 유형을 고려하여 `NULL`을 허용한다. |
-| `read_at` | `DATETIME(6)` | `NULL` | - | 사용자가 해당 알림을 읽은 시각 | `NULL`이면 읽지 않은 알림, 값이 존재하면 읽은 알림으로 판단할 수 있으며 읽은 정확한 시점까지 함께 저장할 수 있다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 알림이 생성된 시각 | 알림 목록의 최신순 정렬 및 생성 시점 기록에 사용하며, 서비스 내 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `expires_at` | `DATETIME(6)` | `NOT NULL` | - | 해당 알림의 유효기간이 종료되는 시각 | 일정 기간 이후 노출 또는 처리 대상에서 제외해야 하는 알림의 만료 시점을 명시적으로 관리하기 위해 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `event_id` | `BIGINT` | `NULL` | FK → `events.id` |
+| `sender_user_id` | `BIGINT` | `NULL` | FK → `users.id` |
+| `receiver_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `anonymous_room_id` | `BIGINT` | `NULL` | FK → `anonymous_rooms.id` |
+| `notification_type_id` | `BIGINT` | `NOT NULL` | FK → `notification_types.id` |
+| `title` | `VARCHAR(255)` | `NOT NULL` | - |
+| `content` | `VARCHAR(500)` | `NULL` | - |
+| `read_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `expires_at` | `DATETIME(6)` | `NOT NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 알림을 식별하는 고유 식별자 | 각 알림은 독립적인 데이터로 생성되고 조회·읽음 처리 등의 대상이 되므로 단일 대리키를 사용한다.<br>서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
+| `event_id` | 해당 알림을 발생시킨 이벤트의 식별자 | 생일, 기념일, 일정 등의 이벤트 기반 알림을 원본 이벤트와 연결하기 위해 사용한다.<br>모든 알림이 이벤트에서 발생하는 것은 아니므로 `NULL`을 허용한다. |
+| `sender_user_id` | 알림을 발생시킨 사용자 또는 발신 사용자의 식별자 | 친구 가입, 콕 찌르기, 메시지 등 사용자 행동에 의해 생성되는 알림에서 발신자를 식별하기 위해 사용한다.<br>시스템 또는 이벤트 기반 알림에서는 발신 사용자가 없을 수 있으므로 `NULL`을 허용한다. |
+| `receiver_user_id` | 알림을 수신하는 사용자의 식별자 | 모든 알림은 특정 사용자에게 전달되므로 반드시 존재해야 하며 `users.id`를 참조한다. |
+| `anonymous_room_id` | 익명 대화와 관련된 알림의 대화방 식별자 | 익명 질문이나 답변 등 익명 대화에서 발생한 알림을 해당 대화방과 연결하기 위해 사용하며, 일반 알림에서는 필요하지 않아 `NULL`을 허용한다. |
+| `notification_type_id` | 알림의 종류를 식별하는 식별자 | 알림 종류 자체의 속성과 정책은 `notification_types`에서 관리하고, 실제 알림에서는 해당 마스터 데이터의 식별자만 참조하도록 한다. |
+| `title` | 알림 목록에 표시되는 제목 | 사용자에게 표시되는 비교적 짧은 문자열이므로 `VARCHAR(255)`를 사용한다. |
+| `content` | 알림의 간단한 상세 내용 | 알림 목록에서 제목과 함께 표시할 보조 설명을 저장하며, 짧은 안내 문구 수준으로 제한하기 위해 `VARCHAR(500)`을 사용한다.<br>내용이 필요 없는 유형을 고려하여 `NULL`을 허용한다. |
+| `read_at` | 사용자가 해당 알림을 읽은 시각 | `NULL`이면 읽지 않은 알림, 값이 존재하면 읽은 알림으로 판단할 수 있으며 읽은 정확한 시점까지 함께 저장할 수 있다. |
+| `created_at` | 알림이 생성된 시각 | 알림 목록의 최신순 정렬 및 생성 시점 기록에 사용하며, 서비스 내 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `expires_at` | 해당 알림의 유효기간이 종료되는 시각 | 일정 기간 이후 노출 또는 처리 대상에서 제외해야 하는 알림의 만료 시점을 명시적으로 관리하기 위해 사용한다. |
 
 #### 설계 근거
 
@@ -949,21 +1158,31 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | 한글 테이블명 | 익명 대화방 |
 | 설명 | 특정 상품에 대해 질문자와 수신자가 익명으로 대화할 수 있는 대화방 정보를 관리하는 테이블 |
 | 기능적 역할 | 익명 질문 기능에서 대화의 참여자와 대상 상품을 연결하고, 익명 메시지 및 관련 알림이 동일한 대화 단위를 참조할 수 있도록 한다. |
-| 주요 관계 | `products` 1 : N `anonymous_rooms`, `users` 1 : N `anonymous_rooms` (`questioner_user_id` 기준), `users` 1 : N `anonymous_rooms` (`recipient_user_id` 기준), `anonymous_rooms` 1 : N `anonymous_messages`, `anonymous_rooms` 1 : N `notifications` |
+| 주요 관계 | `products` 1 : N `anonymous_rooms`, `users` 1 : N `anonymous_rooms` (`questioner_user_id` 기준),<br>`users` 1 : N `anonymous_rooms` (`recipient_user_id` 기준),<br>`anonymous_rooms` 1 : N `anonymous_messages`, `anonymous_rooms` 1 : N `notifications` |
 | PK | `id` |
 | FK | `product_id` → `products.id`, `questioner_user_id` → `users.id`, `recipient_user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 익명 대화방을 식별하는 고유 식별자 | 익명 대화방 자체가 메시지와 알림 등 다른 테이블에서 독립적으로 참조되는 엔티티이므로 단일 대리키를 사용한다. 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id` , UK | 익명 질문의 대상이 되는 상품 식별자 | 익명 대화가 특정 상품에 대한 질문을 중심으로 생성되므로 해당 상품을 식별하기 위해 `products.id`를 참조한다. |
-| `questioner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` , UK | 익명 질문을 시작한 사용자의 식별자 | 질문자의 실제 식별 정보는 서비스 내부에서 메시지 처리 및 권한 검증을 위해 필요하므로 `users.id`를 참조한다. |
-| `recipient_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 익명 질문을 전달받는 사용자의 식별자 | 질문을 수신하고 답변할 사용자를 식별하기 위해 `users.id`를 참조한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 익명 대화방이 생성된 시각 | 대화방 생성 시점을 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `opened_at` | `DATETIME(6)` | `NULL` | - | 수신자가 익명 대화방을 최초로 확인한 시각 | 아직 대화방을 확인하지 않은 상태와 확인한 상태를 구분하면서 최초 확인 시점도 함께 기록할 수 있도록 `NULL`을 허용한다. |
-| `expires_at` | `DATETIME(6)` | `NULL` | - | 익명 대화방의 유효기간이 종료되는 시각 | 익명 질문의 이용 가능 기간을 명시적으로 관리하기 위해 사용하며, 만료 정책이 적용되지 않는 경우를 고려하여 `NULL`을 허용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `product_id` | `BIGINT` | `NOT NULL` | FK → `products.id` , UK |
+| `questioner_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` , UK |
+| `recipient_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `opened_at` | `DATETIME(6)` | `NULL` | - |
+| `expires_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 익명 대화방을 식별하는 고유 식별자 | 익명 대화방 자체가 메시지와 알림 등 다른 테이블에서 독립적으로 참조되는 엔티티이므로 단일 대리키를 사용한다.<br>서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
+| `product_id` | 익명 질문의 대상이 되는 상품 식별자 | 익명 대화가 특정 상품에 대한 질문을 중심으로 생성되므로 해당 상품을 식별하기 위해 `products.id`를 참조한다. |
+| `questioner_user_id` | 익명 질문을 시작한 사용자의 식별자 | 질문자의 실제 식별 정보는 서비스 내부에서 메시지 처리 및 권한 검증을 위해 필요하므로 `users.id`를 참조한다. |
+| `recipient_user_id` | 익명 질문을 전달받는 사용자의 식별자 | 질문을 수신하고 답변할 사용자를 식별하기 위해 `users.id`를 참조한다. |
+| `created_at` | 익명 대화방이 생성된 시각 | 대화방 생성 시점을 기록하고 서비스 내 시간 컬럼 규칙과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `opened_at` | 수신자가 익명 대화방을 최초로 확인한 시각 | 아직 대화방을 확인하지 않은 상태와 확인한 상태를 구분하면서 최초 확인 시점도 함께 기록할 수 있도록 `NULL`을 허용한다. |
+| `expires_at` | 익명 대화방의 유효기간이 종료되는 시각 | 익명 질문의 이용 가능 기간을 명시적으로 관리하기 위해 사용하며, 만료 정책이 적용되지 않는 경우를 고려하여 `NULL`을 허용한다. |
 
 #### 설계 근거
 
@@ -1009,23 +1228,34 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | --- | --- |
 | 한글 테이블명 | 익명 메시지 |
 | 설명 | 익명 대화방에서 질문자와 수신자가 주고받은 개별 메시지를 저장하는 테이블 |
-| 기능적 역할 | 익명 대화방별 메시지 내용을 시간 순서대로 저장하고, 메시지 작성자·읽음 여부 등을 관리한다. 향후 메시지 단위 신고 및 관리 기능에서 개별 메시지를 식별할 수 있도록 한다. |
+| 기능적 역할 | 익명 대화방별 메시지 내용을 시간 순서대로 저장하고, 메시지 작성자·읽음 여부 등을 관리한다.<br>향후 메시지 단위 신고 및 관리 기능에서 개별 메시지를 식별할 수 있도록 한다. |
 | 주요 관계 | `anonymous_rooms` 1 : N `anonymous_messages`, `users` 1 : N `anonymous_messages` |
 | PK | `id` |
 | FK | `room_id` → `anonymous_rooms.id`, `user_id` → `users.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `VARCHAR(255)` | `NOT NULL` | PK | 개별 익명 메시지를 식별하는 고유 식별자 | 메시지를 대화방 내부의 순서만으로 식별하지 않고 독립적인 엔티티로 식별하기 위한 대리키이다. 향후 메시지 단위 신고·제재·조회 등의 기능에서 특정 메시지를 직접 참조할 수 있도록 한다. |
-| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` | 메시지가 속한 익명 대화방의 식별자 | 하나의 익명 대화방에 여러 메시지가 포함되므로 각 메시지가 어떤 대화에 속하는지 식별하기 위해 `anonymous_rooms.id`를 참조한다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 메시지를 작성한 사용자의 식별자 | 메시지 작성 권한 검증 및 질문자·수신자 구분을 위해 실제 작성자의 사용자 식별자를 저장한다. |
-| `content` | `VARCHAR(1000)` | `NOT NULL` | - | 사용자가 전송한 메시지의 본문 | 익명 대화 메시지는 일정 길이 이하의 문자열로 제한할 수 있으므로 `VARCHAR(1000)`을 사용한다. |
-| `read_at` | `DATETIME(6)` | `NULL` | - | 상대 사용자가 메시지를 읽은 시각 | `NULL` 여부를 통해 읽음 여부를 판단하면서 실제 읽은 시점도 함께 기록할 수 있도록 한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 메시지가 생성된 시각 | 대화 메시지를 시간 순서대로 조회하고 전송 시점을 기록하기 위해 사용한다. 서비스 내 시간 컬럼 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 메시지가 마지막으로 수정된 시각 | 향후 메시지 수정 기능 또는 관리 작업이 필요한 경우 변경 시점을 기록할 수 있도록 하며, 수정되지 않은 초기 상태를 구분하기 위해 `NULL`을 허용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | 메시지가 논리적으로 삭제된 시각 | 메시지 삭제 후에도 신고·운영 이력 등의 필요에 따라 데이터를 유지할 수 있도록 Soft Delete 방식으로 관리한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `VARCHAR(255)` | `NOT NULL` | PK |
+| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `content` | `VARCHAR(1000)` | `NOT NULL` | - |
+| `read_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 개별 익명 메시지를 식별하는 고유 식별자 | 메시지를 대화방 내부의 순서만으로 식별하지 않고 독립적인 엔티티로 식별하기 위한 대리키이다.<br>향후 메시지 단위 신고·제재·조회 등의 기능에서 특정 메시지를 직접 참조할 수 있도록 한다. |
+| `room_id` | 메시지가 속한 익명 대화방의 식별자 | 하나의 익명 대화방에 여러 메시지가 포함되므로 각 메시지가 어떤 대화에 속하는지 식별하기 위해 `anonymous_rooms.id`를 참조한다. |
+| `user_id` | 메시지를 작성한 사용자의 식별자 | 메시지 작성 권한 검증 및 질문자·수신자 구분을 위해 실제 작성자의 사용자 식별자를 저장한다. |
+| `content` | 사용자가 전송한 메시지의 본문 | 익명 대화 메시지는 일정 길이 이하의 문자열로 제한할 수 있으므로 `VARCHAR(1000)`을 사용한다. |
+| `read_at` | 상대 사용자가 메시지를 읽은 시각 | `NULL` 여부를 통해 읽음 여부를 판단하면서 실제 읽은 시점도 함께 기록할 수 있도록 한다. |
+| `created_at` | 메시지가 생성된 시각 | 대화 메시지를 시간 순서대로 조회하고 전송 시점을 기록하기 위해 사용한다.<br>서비스 내 시간 컬럼 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 메시지가 마지막으로 수정된 시각 | 향후 메시지 수정 기능 또는 관리 작업이 필요한 경우 변경 시점을 기록할 수 있도록 하며, 수정되지 않은 초기 상태를 구분하기 위해 `NULL`을 허용한다. |
+| `deleted_at` | 메시지가 논리적으로 삭제된 시각 | 메시지 삭제 후에도 신고·운영 이력 등의 필요에 따라 데이터를 유지할 수 있도록 Soft Delete 방식으로 관리한다. |
 
 #### 설계 근거
 
@@ -1066,23 +1296,35 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 | 한글 테이블명 | 신고 |
 | 설명 | 익명 대화에서 발생한 사용자 신고 내역과 신고 처리 상태를 관리하는 테이블 |
 | 기능적 역할 | 신고자, 신고 대상 사용자, 신고 대상 대화방과 신고 사유를 저장하고 운영자의 신고 처리 상태 및 승인 시점을 관리한다. |
-| 주요 관계 | `users` 1 : N `reports` (`reporter_user_id` 기준), `users` 1 : N `reports` (`reported_user_id` 기준), `anonymous_rooms` 1 : N `reports` |
+| 주요 관계 | `users` 1 : N `reports` (`reporter_user_id` 기준),<br>`users` 1 : N `reports` (`reported_user_id` 기준), `anonymous_rooms` 1 : N `reports` |
 | PK | `id` |
 | FK | `reporter_user_id` → `users.id`, `reported_user_id` → `users.id`, `room_id` → `anonymous_rooms.id` |
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 신고 내역을 식별하는 고유 식별자 | 동일한 사용자나 대화방에서 여러 신고가 발생할 수 있고 개별 신고 건을 독립적으로 처리해야 하므로 대리키를 사용한다. |
-| `reporter_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | 신고를 요청한 사용자 식별자 | 신고 주체를 식별하고 중복 신고 검증 및 운영 처리에 활용하기 위해 `users.id`를 참조한다. |
-| `reported_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` UK | 신고 대상 사용자의 식별자 | 신고된 사용자를 식별하고 신고 누적 및 제재 판단 등에 활용하기 위해 `users.id`를 참조한다. |
-| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` UK | 신고 대상이 되는 익명 대화방 식별자 | 현재 서비스에서는 개별 메시지가 아닌 대화방 단위로 신고하므로 `anonymous_rooms.id`를 참조한다. |
-| `type` | `VARCHAR(30)` | `NOT NULL` |  | 신고 유형 | 신고 유형은 서비스 운영 과정에서 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR(30)`으로 저장하고 애플리케이션 코드 Enum으로 허용 값을 관리한다. |
-| `reason` | `VARCHAR(500)` | `NULL` | - | 사용자가 입력한 신고 상세 사유 | 정형화된 신고 유형 외에 추가 설명이 필요한 경우를 지원하기 위해 문자열로 저장하며, 선택 입력을 고려해 `NULL`을 허용한다. |
-| `status` | `ENUM('PENDING', 'APPROVED', 'REJECTED')` | `NOT NULL; DEFAULT 'PENDING'` | - | 신고 처리 상태 | 신고 처리 흐름을 구성하는 상태 값은 변경 가능성이 낮고 허용되지 않은 상태가 저장되지 않도록 DB 수준에서 강제할 필요가 있다고 판단하여 ENUM으로 구성한다. |
-| `approved_at` | `DATETIME(6)` | `NULL` | - | 신고가 승인된 시각 | 승인되지 않은 신고에서는 값이 존재하지 않으므로 `NULL`을 허용하며, 승인 여부뿐 아니라 실제 승인 시점까지 기록한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 신고가 접수된 시각 | 신고 생성 시점을 기록하고 서비스 내 시간 컬럼 타입을 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `reporter_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `reported_user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` UK |
+| `room_id` | `BIGINT` | `NOT NULL` | FK → `anonymous_rooms.id` UK |
+| `type` | `VARCHAR(30)` | `NOT NULL` |  |
+| `reason` | `VARCHAR(500)` | `NULL` | - |
+| `status` | `ENUM('PENDING', 'APPROVED', 'REJECTED')` | `NOT NULL; DEFAULT 'PENDING'` | - |
+| `approved_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 신고 내역을 식별하는 고유 식별자 | 동일한 사용자나 대화방에서 여러 신고가 발생할 수 있고 개별 신고 건을 독립적으로 처리해야 하므로 대리키를 사용한다. |
+| `reporter_user_id` | 신고를 요청한 사용자 식별자 | 신고 주체를 식별하고 중복 신고 검증 및 운영 처리에 활용하기 위해 `users.id`를 참조한다. |
+| `reported_user_id` | 신고 대상 사용자의 식별자 | 신고된 사용자를 식별하고 신고 누적 및 제재 판단 등에 활용하기 위해 `users.id`를 참조한다. |
+| `room_id` | 신고 대상이 되는 익명 대화방 식별자 | 현재 서비스에서는 개별 메시지가 아닌 대화방 단위로 신고하므로 `anonymous_rooms.id`를 참조한다. |
+| `type` | 신고 유형 | 신고 유형은 서비스 운영 과정에서 추가·변경될 가능성이 있으므로 DB ENUM 대신 `VARCHAR(30)`으로 저장하고 애플리케이션 코드 Enum으로 허용 값을 관리한다. |
+| `reason` | 사용자가 입력한 신고 상세 사유 | 정형화된 신고 유형 외에 추가 설명이 필요한 경우를 지원하기 위해 문자열로 저장하며, 선택 입력을 고려해 `NULL`을 허용한다. |
+| `status` | 신고 처리 상태 | 신고 처리 흐름을 구성하는 상태 값은 변경 가능성이 낮고 허용되지 않은 상태가 저장되지 않도록 DB 수준에서 강제할 필요가 있다고 판단하여 ENUM으로 구성한다. |
+| `approved_at` | 신고가 승인된 시각 | 승인되지 않은 신고에서는 값이 존재하지 않으므로 `NULL`을 허용하며, 승인 여부뿐 아니라 실제 승인 시점까지 기록한다. |
+| `created_at` | 신고가 접수된 시각 | 신고 생성 시점을 기록하고 서비스 내 시간 컬럼 타입을 통일하기 위해 `DATETIME(6)`을 사용한다. |
 
 #### 설계 근거
 
@@ -1131,15 +1373,25 @@ Push 알림뿐 아니라 이메일, SMS, 인앱 알림 등 다양한 전달 채�
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | AI 대화방을 식별하는 고유 식별자 | 하나의 사용자가 여러 AI 대화를 생성할 수 있고 메시지와 취향 분석에서 특정 대화방을 참조해야 하므로 독립적인 대리키를 사용한다. |
-| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` | AI 대화를 진행하는 사용자 식별자 | 어떤 사용자의 AI 대화인지 식별하기 위해 `users.id`를 참조한다. |
-| `status` | `ENUM('ACTIVE', 'ANALYZING', 'COMPLETED')` | `NOT NULL; DEFAULT 'ACTIVE'` | - | AI 대화방의 현재 진행 상태 | 대화 진행 상태가 `ACTIVE → ANALYZING → COMPLETED`와 같이 제한된 상태 집합으로 관리되므로 DB ENUM을 통해 허용 가능한 값을 제한한다. |
-| `purge_at` | `DATETIME(6)` | `NULL` | - | AI 대화 원문을 삭제할 예정 시각 | 대화 원문 보관 정책에 따라 삭제 예정 시점을 관리하기 위해 사용한다. 삭제 예정 시점이 아직 결정되지 않은 상태를 고려하여 `NULL`을 허용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | AI 대화방이 생성된 시각 | 대화 생성 시점을 기록하고 서비스 내 시간 컬럼 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | AI 대화방 정보가 마지막으로 변경된 시각 | 상태 변경이나 원문 삭제 예정 시점 변경 등의 수정 시점을 기록하기 위해 사용한다. |
-| `deleted_at` | `DATETIME(6)` | `NULL` | - | AI 대화방이 논리적으로 삭제된 시각 | 대화방을 즉시 물리 삭제하지 않고 필요 시 복구 또는 운영 기록을 유지할 수 있도록 Soft Delete 용도로 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `user_id` | `BIGINT` | `NOT NULL` | FK → `users.id` |
+| `status` | `ENUM('ACTIVE', 'ANALYZING', 'COMPLETED')` | `NOT NULL; DEFAULT 'ACTIVE'` | - |
+| `purge_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+| `deleted_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | AI 대화방을 식별하는 고유 식별자 | 하나의 사용자가 여러 AI 대화를 생성할 수 있고 메시지와 취향 분석에서 특정 대화방을 참조해야 하므로 독립적인 대리키를 사용한다. |
+| `user_id` | AI 대화를 진행하는 사용자 식별자 | 어떤 사용자의 AI 대화인지 식별하기 위해 `users.id`를 참조한다. |
+| `status` | AI 대화방의 현재 진행 상태 | 대화 진행 상태가 `ACTIVE → ANALYZING → COMPLETED`와 같이 제한된 상태 집합으로 관리되므로 DB ENUM을 통해 허용 가능한 값을 제한한다. |
+| `purge_at` | AI 대화 원문을 삭제할 예정 시각 | 대화 원문 보관 정책에 따라 삭제 예정 시점을 관리하기 위해 사용한다.<br>삭제 예정 시점이 아직 결정되지 않은 상태를 고려하여 `NULL`을 허용한다. |
+| `created_at` | AI 대화방이 생성된 시각 | 대화 생성 시점을 기록하고 서비스 내 시간 컬럼 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | AI 대화방 정보가 마지막으로 변경된 시각 | 상태 변경이나 원문 삭제 예정 시점 변경 등의 수정 시점을 기록하기 위해 사용한다. |
+| `deleted_at` | AI 대화방이 논리적으로 삭제된 시각 | 대화방을 즉시 물리 삭제하지 않고 필요 시 복구 또는 운영 기록을 유지할 수 있도록 Soft Delete 용도로 사용한다. |
 
 #### 설계 근거
 
@@ -1182,13 +1434,21 @@ AI 대화방은 단순히 사용자와 AI 사이의 연결 관계만을 나타�
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `BIGINT` | `NOT NULL` | PK | 메시지를 식별하는 고유 식별자 | 하나의 대화방에서 여러 메시지가 생성되고 각 메시지를 독립적으로 식별해야 하므로 대리키를 사용한다. 서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
-| `room_id` | `BIGINT` | `NOT NULL` | FK → `ai_chat_rooms.id` | 메시지가 포함된 AI 대화방의 식별자 | 하나의 대화방에 여러 메시지가 존재하는 1:N 관계를 표현하기 위해 `ai_chat_rooms.id`를 참조한다. |
-| `sender_type` | `ENUM('USER', 'AI')` | `NOT NULL` | - | 메시지를 생성한 주체 | 메시지 발신 주체는 사용자와 AI 두 종류로 명확하게 제한되며 값의 변경 및 확장 가능성이 낮으므로 DB `ENUM`을 사용한다. |
-| `content` | `TEXT` | `NOT NULL` | - | 사용자 또는 AI가 전송한 메시지 내용 | AI 응답은 메시지 길이가 가변적이고 비교적 긴 텍스트가 저장될 수 있으므로 고정된 길이를 지정하는 `VARCHAR`보다 `TEXT`를 사용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 메시지가 생성된 시각 | 대화 메시지의 생성 시점 기록 및 메시지 순서 판단에 사용하며 서비스 내 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `id` | `BIGINT` | `NOT NULL` | PK |
+| `room_id` | `BIGINT` | `NOT NULL` | FK → `ai_chat_rooms.id` |
+| `sender_type` | `ENUM('USER', 'AI')` | `NOT NULL` | - |
+| `content` | `TEXT` | `NOT NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `id` | 메시지를 식별하는 고유 식별자 | 하나의 대화방에서 여러 메시지가 생성되고 각 메시지를 독립적으로 식별해야 하므로 대리키를 사용한다.<br>서비스 내 주요 식별자 타입과 통일하기 위해 `BIGINT`를 사용한다. |
+| `room_id` | 메시지가 포함된 AI 대화방의 식별자 | 하나의 대화방에 여러 메시지가 존재하는 1:N 관계를 표현하기 위해 `ai_chat_rooms.id`를 참조한다. |
+| `sender_type` | 메시지를 생성한 주체 | 메시지 발신 주체는 사용자와 AI 두 종류로 명확하게 제한되며 값의 변경 및 확장 가능성이 낮으므로 DB `ENUM`을 사용한다. |
+| `content` | 사용자 또는 AI가 전송한 메시지 내용 | AI 응답은 메시지 길이가 가변적이고 비교적 긴 텍스트가 저장될 수 있으므로 고정된 길이를 지정하는 `VARCHAR`보다 `TEXT`를 사용한다. |
+| `created_at` | 메시지가 생성된 시각 | 대화 메시지의 생성 시점 기록 및 메시지 순서 판단에 사용하며 서비스 내 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
 
 #### 설계 근거
 
@@ -1223,18 +1483,31 @@ AI 응답 생성 실패나 재생성 기능이 추가될 경우 `status`, `error
 
 #### 컬럼 목록
 
-| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK | 컬럼 설명 | 데이터 타입 선택 근거 |
-| --- | --- | --- | --- | --- | --- |
-| `room_id` | `BIGINT` | `NOT NULL` | PK, FK → `ai_chat_rooms.id` | 취향 분석이 수행된 AI 대화방의 식별자 | 하나의 AI 대화방에는 하나의 취향 분석 결과만 존재하므로 별도의 대리키를 생성하지 않고 부모 테이블의 PK를 그대로 PK 및 FK로 사용하여 1:1 관계를 표현한다. |
-| `status` | `ENUM('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')` | `NOT NULL; DEFAULT 'QUEUED'` | - | 취향 분석 작업의 현재 진행 상태 | 분석 작업의 상태는 대기, 실행 중, 성공, 실패라는 제한된 상태 전이를 표현하며 운영 중 임의의 값이 추가되는 성격이 아니므로 DB `ENUM`으로 허용 값을 제한한다. |
-| `progress` | `TINYINT` | `NOT NULL; DEFAULT 0` | - | 취향 분석 진행률 | 분석 진행률을 0~100 수준의 작은 정수 값으로 표현하므로 `TINYINT`를 사용한다. |
-| `progress_message` | `VARCHAR(255)` | `NULL` | - | 현재 분석 진행 상태를 사용자에게 안내하기 위한 메시지 | 진행 단계에 따른 짧은 안내 문구를 저장하는 용도이므로 `VARCHAR(255)`를 사용하며 필요하지 않은 경우를 고려해 `NULL`을 허용한다. |
-| `candidate_result` | `JSON` | `NULL` | - | 사용자 승인 전 생성된 임시 취향 분석 결과 | 취향 분석 결과는 선호 항목, 비선호 항목, 관심사 등 여러 구조의 데이터를 포함할 수 있어 구조적 데이터를 하나의 결과로 저장할 수 있도록 `JSON`을 사용한다. |
-| `decision` | `ENUM('PENDING', 'ACCEPTED', 'REJECTED')` | `NOT NULL; DEFAULT 'PENDING'` | - | 생성된 취향 분석 결과에 대한 사용자의 결정 상태 | 사용자의 결정은 대기, 승인, 거절이라는 명확하고 제한된 상태만 가지며 값의 변경 가능성이 낮으므로 DB `ENUM`을 사용한다. |
-| `completed_at` | `DATETIME(6)` | `NULL` | - | 취향 분석 작업이 완료된 시각 | 분석이 완료되기 전에는 완료 시각이 존재하지 않으므로 `NULL`을 허용하며 서비스 내 시간 컬럼과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `decided_at` | `DATETIME(6)` | `NULL` | - | 사용자가 분석 결과에 대해 승인 또는 거절을 결정한 시각 | 사용자의 결정이 이루어지기 전에는 값이 존재하지 않으므로 `NULL`을 허용한다. |
-| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - | 취향 분석 데이터가 생성된 시각 | 분석 작업의 생성 시점을 기록하기 위해 사용하며 서비스의 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
-| `updated_at` | `DATETIME(6)` | `NULL` | - | 취향 분석 데이터가 마지막으로 수정된 시각 | 분석 진행률, 상태, 분석 결과 및 사용자 결정 등이 변경된 시점을 기록하기 위해 사용한다. |
+| 컬럼명 | 데이터 타입 | 제약조건 / 기본값 | PK/FK |
+|---|---|---|---|
+| `room_id` | `BIGINT` | `NOT NULL` | PK, FK → `ai_chat_rooms.id` |
+| `status` | `ENUM('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')` | `NOT NULL; DEFAULT 'QUEUED'` | - |
+| `progress` | `TINYINT` | `NOT NULL; DEFAULT 0` | - |
+| `progress_message` | `VARCHAR(255)` | `NULL` | - |
+| `candidate_result` | `JSON` | `NULL` | - |
+| `decision` | `ENUM('PENDING', 'ACCEPTED', 'REJECTED')` | `NOT NULL; DEFAULT 'PENDING'` | - |
+| `completed_at` | `DATETIME(6)` | `NULL` | - |
+| `decided_at` | `DATETIME(6)` | `NULL` | - |
+| `created_at` | `DATETIME(6)` | `NOT NULL; DEFAULT CURRENT_TIMESTAMP(6)` | - |
+| `updated_at` | `DATETIME(6)` | `NULL` | - |
+
+| 컬럼명 | 컬럼 설명 | 데이터 타입 선택 근거 |
+|---|---|---|
+| `room_id` | 취향 분석이 수행된 AI 대화방의 식별자 | 하나의 AI 대화방에는 하나의 취향 분석 결과만 존재하므로 별도의 대리키를 생성하지 않고 부모 테이블의 PK를 그대로 PK 및 FK로 사용하여 1:1 관계를 표현한다. |
+| `status` | 취향 분석 작업의 현재 진행 상태 | 분석 작업의 상태는 대기, 실행 중, 성공, 실패라는 제한된 상태 전이를 표현하며 운영 중 임의의 값이 추가되는 성격이 아니므로 DB `ENUM`으로 허용 값을 제한한다. |
+| `progress` | 취향 분석 진행률 | 분석 진행률을 0~100 수준의 작은 정수 값으로 표현하므로 `TINYINT`를 사용한다. |
+| `progress_message` | 현재 분석 진행 상태를 사용자에게 안내하기 위한 메시지 | 진행 단계에 따른 짧은 안내 문구를 저장하는 용도이므로 `VARCHAR(255)`를 사용하며 필요하지 않은 경우를 고려해 `NULL`을 허용한다. |
+| `candidate_result` | 사용자 승인 전 생성된 임시 취향 분석 결과 | 취향 분석 결과는 선호 항목, 비선호 항목, 관심사 등 여러 구조의 데이터를 포함할 수 있어 구조적 데이터를 하나의 결과로 저장할 수 있도록 `JSON`을 사용한다. |
+| `decision` | 생성된 취향 분석 결과에 대한 사용자의 결정 상태 | 사용자의 결정은 대기, 승인, 거절이라는 명확하고 제한된 상태만 가지며 값의 변경 가능성이 낮으므로 DB `ENUM`을 사용한다. |
+| `completed_at` | 취향 분석 작업이 완료된 시각 | 분석이 완료되기 전에는 완료 시각이 존재하지 않으므로 `NULL`을 허용하며 서비스 내 시간 컬럼과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `decided_at` | 사용자가 분석 결과에 대해 승인 또는 거절을 결정한 시각 | 사용자의 결정이 이루어지기 전에는 값이 존재하지 않으므로 `NULL`을 허용한다. |
+| `created_at` | 취향 분석 데이터가 생성된 시각 | 분석 작업의 생성 시점을 기록하기 위해 사용하며 서비스의 시간 타입과 통일하기 위해 `DATETIME(6)`을 사용한다. |
+| `updated_at` | 취향 분석 데이터가 마지막으로 수정된 시각 | 분석 진행률, 상태, 분석 결과 및 사용자 결정 등이 변경된 시점을 기록하기 위해 사용한다. |
 
 #### 설계 근거
 
