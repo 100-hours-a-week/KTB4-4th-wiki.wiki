@@ -98,8 +98,7 @@ Feature Branch의 모든 Commit마다 CI를 실행하지 않는다.
 
 ### 3. Frontend CI
 
-Need U Frontend는 React + Vite 기반이며 V1에서는 별도의 자동 Test를 수행하지 않는다.
-
+Need U Frontend는 React + Vite 기반이며, V1에서는 CI에 Unit Test 단계를 아직 포함하지 않는다 — Type Check와 Lint, Production Build 통과로 최소 방어선을 유지하고, Vitest 기반 자동 테스트는 이후 단계에서 추가한다. 대신 E2E 테스트(Playwright, 기존 스택 선정)를 main 병합 이후에 추가한다 — 화면이 개별적으로 빌드되는 것과, 사용자가 실제로 로그인부터 아웃링크까지 흐름을 완주할 수 있는 것은 다른 검증이기 때문이다.
 ```mermaid
 flowchart LR
     A[PR 생성 / 수정] --> B[Checkout]
@@ -145,8 +144,13 @@ main
 → Lint
 → Production Build
 → dist 생성
+→ Playwright E2E
 ```
-
+- **Playwright E2E**
+    - 빌드된 `dist`를 임시로 띄우고(또는 스테이징 환경 대상), 카카오 로그인 → 친구 조회 → AI 대화 → 추천 결과 → 아웃링크 이동까지 핵심 플로우를 실제 브라우저로 재현해 확인한다.
+    - 개별 PR마다 돌리지 않고 main 병합 이후에만 실행하는 이유는, 여러 화면이 실제로 연결됐을 때만 드러나는 문제(라우팅, API 연동, 인증 흐름)를 잡기 위한 것이지 매 변경마다 필요한 검사가 아니기 때문이다.
+- E2E가 실패하면 `dist`는 만들어지되 **CD(배포) 워크플로가 이 결과를 배포 승인 조건으로 참조**한다.
+    - CD 문서의 "배포 직전 스모크 테스트"가 사람이 손으로 하는 최종 확인이라면, 이 자동화된 Playwright E2E는 그 앞단에서 동일한 흐름을 미리 자동으로 걸러주는 역할이다.
 생성된 `dist`는 이후 CD에서 EC2의 Nginx 정적 파일 경로에 배포한다.
 
 ### 4. Backend CI
@@ -334,13 +338,16 @@ CI 재실행
 </code></pre>
 <p>GitHub Branch Protection의 Required Status Check를 적용하여 필요한 CI가 성공하지 않으면 <code>dev</code> 또는 <code>main</code>에 Merge할 수 없도록 설정한다. <a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches?ref=g-winney&amp;utm_source=chatgpt.com">GitHub Docs</a></p>
 
+
 실패 상황 | 처리
 -- | --
 Frontend Type/Lint/Build 실패 | Merge 차단
+Frontend E2E 실패 (main 병합 이후) | Merge 자체는 이미 됐으므로 되돌리지 않되, CD 배포 승인을 보류하고 담당자에게 알림
 Backend Build 실패 | Merge 차단
 Backend Unit Test 실패 | Merge 차단
 Docker Image Build 실패 | ECR Push하지 않음
 main CI 실패 | 기존 운영 Image 유지, CD 진행하지 않음
+
 
 
 
@@ -349,40 +356,15 @@ main CI 실패 | 기존 운영 Image 유지, CD 진행하지 않음
 #### Frontend
 
 ```
-feature → dev PR
-→ Type Check
-→ Lint
-→ Build
-→ Merge
-
-dev → main PR
-→ 동일 검증
-→ Merge
-
-main
-→ Production Build
-→ dist 생성
-→ CD 대기
+feature → dev PR : Type Check → Lint → Build → Merge
+dev → main PR    : 동일 검증 → Merge
+main             : Production Build → dist 생성 → Playwright E2E → CD 대기
 ```
 
 #### Backend
 
 ```
-feature → dev PR
-→ Build
-→ Unit Test
-→ Docker Image Build 확인
-→ Merge
-
-dev → main PR
-→ 동일 검증
-→ Merge
-
-main
-→ Build
-→ Unit Test
-→ Docker Image Build
-→ Commit SHA Tag
-→ ECR Push
-→ CD 
+feature → dev PR : Build → Unit Test → Docker Image Build 확인 → Merge
+dev → main PR    : 동일 검증 → Merge
+main             : Build → Unit Test → Docker Image Build → Commit SHA Tag → ECR Push → CD
 ```
