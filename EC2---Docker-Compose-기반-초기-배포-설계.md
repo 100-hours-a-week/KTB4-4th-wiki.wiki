@@ -978,6 +978,233 @@ V1은 EC2 한 대에 전부 몰려 있어서 Bridge가 주는 이점(네트워�
 
 **즉 `compose.yml` 하나의 관리 범위는 "재배포마다 갈아끼워도 되는 두 개(Backend, Redis)"로 한정된다.** Nginx·DB·Frontend가 Compose 밖에 있는 이유는 전부 같다 — Backend 재시작·재배포가 이 셋(HTTPS 진입점, 영구 데이터, 정적 파일)에 영향을 주면 안 되기 때문이다. `docker compose up -d --no-deps backend`로 Backend만 교체할 때, 이 표의 X 항목은 전부 그 명령의 영향 범위 밖에 있다는 뜻이기도 하다.
 
+
+```
+services:
+  backend:
+    # CI에서 빌드 후 ECR에 Push한 Backend Image를 사용한다.
+    # BACKEND_IMAGE에는 Git Commit SHA Tag가 포함된 전체 ECR Image URI를 전달한다.
+    # ex.
+    # 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/needu-backend:a82f3c1
+    image: ${BACKEND_IMAGE}
+
+    container_name: needu-backend
+
+    # V1에서는 Host Network를 사용한다.
+    # Backend의 8080 포트가 EC2 Host의 8080 포트와 직접 연결된다.
+    network_mode: host
+
+    # 운영 환경변수는 Image에 포함하지 않고 외부 .env 파일에서 주입한다.
+    env_file:
+      - .env
+
+    environment:
+      # Spring Boot 운영 Profile
+      SPRING_PROFILES_ACTIVE: prod
+
+      # PostgreSQL은 EC2 Host에서 실행되므로 localhost로 접근한다.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+
+      # Redis도 Host Network를 사용하므로 localhost로 접근한다.
+      SPRING_DATA_REDIS_HOST: localhost
+      SPRING_DATA_REDIS_PORT: 6379
+
+      # 외부 서비스 Secret
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      LLM_API_KEY: ${LLM_API_KEY}
+
+    # Backend가 사용할 수 있는 최대 Memory를 제한한다.
+    mem_limit: 1536m
+
+    # OOM 또는 예상하지 못한 종료 시 자동 재시작한다.
+    # 관리자가 명시적으로 중지한 경우에는 다시 시작하지 않는다.
+    restart: unless-stopped
+
+    # Container 실행 여부가 아니라 Spring Boot가 실제 응답 가능한지 확인한다.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://localhost:8080/actuator/health || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    # Docker Log가 EC2 Disk를 계속 차지하지 않도록 제한한다.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+
+  redis:
+    # Need U가 직접 만든 Image가 아니므로 공식 Redis Image를 사용한다.
+    image: redis:7-alpine
+
+    container_name: needu-redis
+
+    # Backend와 동일하게 Host Network를 사용한다.
+    # EC2 Host의 localhost:6379에서 접근할 수 있다.
+    network_mode: host
+
+    # Redis는 캐시, Rate Limit, 임시 상태만 저장하므로
+    # Container 종료 시 다시 시작할 수 있도록 영속 Volume을 두지 않는다.
+    command:
+      [
+        "redis-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no"
+      ]
+
+    # Redis가 사용할 수 있는 최대 Memory를 제한한다.
+    mem_limit: 256m
+
+    restart: unless-stopped
+
+    # Backend를 실행하기 전에 Redis가 실제 응답 가능한지 확인한다.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+### Backend
+
+#### Memory Limit — `1536m`
+
+Need U는 `t3.medium(4GiB)` 한 대에서 Backend, Redis, PostgreSQL, Nginx, OS를 함께 운영한다.
+
+Docker Container는 Memory Limit이 없으면 Host Memory를 과도하게 사용할 수 있으므로 Backend에 상한을 둔다.
+[Docker Resource Constraints](https://docs.docker.com/engine/containers/resource_constraints/)
+
+```
+총 RAM - 약 4096MB
+
+Backend - 최대 1536MB
+Redis - 최대 256MB
+---
+Container 최대 합계 = 1792MB
+
+나머지 약 2304MB
+→ PostgreSQL
+→ OS / Docker / Nginx
+→ File Cache
+```
+
+`1536MB`는 공식 권장값이 아니라 **Need U V1의 초기 Resource Budget**이다.
+
+Backend와 Redis가 전체 Memory의 절반 이하만 사용하도록 제한하고, PostgreSQL과 OS가 사용할 Headroom을 남긴다.
+
+PostgreSQL은 `shared_buffers`, `work_mem` 및 OS Cache를 함께 사용하므로 Host Memory 여유가 필요하다.
+
+[PostgreSQL Resource Consumption](https://www.postgresql.org/docs/current/runtime-config-resource.html)
+
+운영 이후 실제 Memory 사용량을 확인해 조정한다.
+
+### Health Check
+```
+start_period : 30s
+interval     : 10s
+timeout      : 5s
+retries      : 6
+```
+
+- **start_period: 30s**
+    - Spring Boot 초기화 시간을 장애로 판단하지 않기 위한 유예시간
+    - 실제 Startup Time 측정 후 조정
+- **interval: 10s**
+    - Need U는 Peak 약 `0.16 RPS`로 초 단위 장애 감지가 필요하지 않으므로 10초 간격으로 확인
+- **timeout: 5s**
+    - Local Health API가 5초 이상 응답하지 않으면 해당 Check를 실패로 판단
+- **retries: 6**
+    - 일시적인 GC나 DB 연결 지연을 바로 장애로 판단하지 않도록 연속 실패를 허용
+    - 약 1분 수준의 지속 실패를 확인한 뒤 `unhealthy`로 판단
+
+[Docker Compose Health Check](https://docs.docker.com/reference/compose-file/services/)
+
+### Redis
+
+#### Memory Limit — `256m`
+
+Redis는 영구 데이터를 저장하지 않고 다음 용도로만 사용한다.
+
+- Cache
+- Rate Limit
+- AI 진행 상태
+- 중복 요청 방지
+- TTL 임시 데이터
+
+Need U의 규모가 MAU 약 1,000명, DAU 약 80~140명이고 Redis에 저장되는 데이터도 단기 데이터이므로 `256MB`를 V1 초기 상한으로 설정한다.
+
+실제 운영 이후 `INFO MEMORY`를 기준으로 조정한다.
+
+[Redis Memory Optimization](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)
+
+### Health Check
+```
+start_period : 10s
+interval     : 5s
+timeout      : 3s
+retries      : 5
+```
+Docker Compose 공식 Redis 예제의 값을 초기값으로 사용한다.
+
+Redis는 Persistence가 없고 단순 Cache/임시 상태 저장 용도이므로 Spring Boot보다 기동 과정이 짧아 더 짧은 주기로 확인한다.
+
+[Docker Compose Quickstart](https://docs.docker.com/compose/gettingstarted/)
+
+### depends_on
+```
+depends_on:
+  redis:
+    condition: service_healthy
+```
+Redis Container가 단순히 실행된 상태가 아니라 **실제로 요청 가능한 상태가 된 뒤 Backend를 실행**하기 위해 사용한다.
+
+이를 통해 Backend 시작 시 Redis Connection Error가 발생할 가능성을 줄인다.
+
+[Docker Compose Services](https://docs.docker.com/reference/compose-file/services/)
+
+### Logging
+```
+logging:
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+```
+Docker 기본 `json-file` Log는 크기 제한이 없으면 계속 증가할 수 있으므로 Log Rotation을 설정한다.
+
+Docker 공식 문서의 `10m × 3` 예제를 V1 초기값으로 사용한다.
+
+```
+Backend Local Log ≈ 최대 30MB
+Redis Local Log   ≈ 최대 30MB
+```
+
+장기 Log는 CloudWatch에서 관리하고, Local Log는 최근 장애 확인 용도로만 유지한다.
+
+[Docker json-file Logging Driver](https://docs.docker.com/engine/logging/drivers/json-file/)
+
 ### Container 간 통신
 
 ```
