@@ -1,5 +1,3 @@
-# 2단계. CI(지속적 통합) 파이프라인 설계
-
 ## 상황과 필요성
 
 Need U는 AI 1명, 풀스택 3명, 클라우드 2명이 함께 개발하며 Frontend와 Backend를 병렬적으로 개발한다.
@@ -200,6 +198,14 @@ main
 E2E Test가 실패하면 `dist`가 이미 생성되었더라도 **배포 가능한 상태로 판단하지 않고 CD 진행을 차단한다.**
 
 생성된 `dist`는 이후 CD에서 EC2의 Nginx 정적 파일 경로에 배포한다.
+
+- **Frontend Artifact 저장소 선택 이유**
+
+Need U Frontend는 Docker Container로 실행하지 않고 React/Vite Production Build 결과인 `dist/` 정적 파일을 Host Nginx에서 직접 제공한다. 따라서 Frontend의 배포 Artifact는 Docker Image가 아닌 `dist/` 디렉터리이다.
+
+ECR은 Docker/OCI Image를 저장하기 위한 Registry이므로 Frontend Artifact를 ECR에 저장하려면 정적 파일 배포만을 위해 별도의 Frontend Docker Image를 생성해야 한다. 이는 Image Build, Push/Pull, Container 관리가 추가되어 V1의 운영 복잡도를 불필요하게 증가시킨다.
+
+따라서 V1에서는 `dist/`를 GitHub Actions Artifact로 저장하고, CD에서 해당 Artifact를 다운로드하여 EC2의 Nginx 정적 파일 경로에 배포한다.
 
 ---
 
