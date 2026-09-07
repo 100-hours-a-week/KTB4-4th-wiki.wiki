@@ -89,7 +89,6 @@ CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, C
 
 Need U는 다음 Branch 구조를 사용한다.
 
-```
 
 Repository | Branch 전략 | 이유
 -- | -- | --
@@ -97,7 +96,7 @@ Frontend | feature → dev → main | 개발 중 상태와 실제 Release 후보
 Backend | feature → dev → main | Backend 개발자 2명의 변경사항 통합
 AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음
 
-```
+
 #### Backend에서 `dev`가 필요한 이유
 
 Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 수정한다.
@@ -681,7 +680,6 @@ Docker Compose
 
 
 ### Docker Image / Artifact 관리
-```
 
 항목 | Backend | Frontend
 -- | -- | --
@@ -692,7 +690,6 @@ latest | 사용 안 함 | 사용 안 함
 Push | main CI | main CI
 
 
-```
 Commit SHA를 사용하는 이유는 실제 운영 Artifact가 어떤 코드에서 만들어졌는지 추적할 수 있기 때문이다.
 ```
 needu-backend:a82f3c1
@@ -861,7 +858,6 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 
 ## 8. 실패 처리 정책
 
-```
 
 실패 | 처리
 -- | --
@@ -873,7 +869,6 @@ AI 검증 | main Merge 차단
 Frontend main E2E 실패 | Frontend Artifact Image 생성 중단
 Backend main CI 실패 | ECR Push 중단
 
-```
 
 
 `main` Push 이후 발생하는 실패는 이미 Merge가 완료된 상태이므로 Merge 자체를 되돌리는 것이 아니라 **배포 Artifact 생성 자체를 중단**한다.
