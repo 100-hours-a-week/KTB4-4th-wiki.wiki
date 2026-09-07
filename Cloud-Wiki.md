@@ -5,3 +5,5 @@
 2단계 - [CI 파이프라인 설계](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/CI(%EC%A7%80%EC%86%8D%EC%A0%81-%ED%86%B5%ED%95%A9)-%ED%8C%8C%EC%9D%B4%ED%94%84%EB%9D%BC%EC%9D%B8-%EC%84%A4%EA%B3%84)
 
 3단계 - [CD 파이프라인 설계](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/CD-%ED%8C%8C%EC%9D%B4%ED%94%84%EB%9D%BC%EC%9D%B8-%EC%84%A4%EA%B3%84)
+
+4단계 - [컨테이너 기반 서비스 확장 및 운영 자동화 설계](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/CD-%ED%8C%8C%EC%9D%B4%ED%94%84%EB%9D%BC%EC%9D%B8-%EC%84%A4%EA%B3%84)
