@@ -22,7 +22,7 @@ CI 이후에는 다음 과정이 필요하다.
 
 ---
 
-# 1. CD 적용 범위 및 방식
+## 1. CD 적용 범위 및 방식
 
 | 구분 | Continuous Delivery | Continuous Deployment |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ main Merge ≠ Production Deploy
 
 각 Repository에서:
 
-```
+```yaml
 on:
   workflow_dispatch:
 ```
@@ -84,7 +84,7 @@ on:
 
 Frontend와 Backend는 별도 Repository이므로 각자 자신의 Commit SHA를 입력한다.
 
-```
+```text
 Backend CD
 image_tag = Backend Commit SHA
 
@@ -94,7 +94,7 @@ image_tag = Frontend Commit SHA
 
 두 컴포넌트가 함께 변경됐고 Frontend가 새로운 Backend API에 의존한다면:
 
-```
+```text
 Backend 먼저 배포
 ↓
 Health Check 성공
@@ -123,7 +123,8 @@ main Merge마다 자동 배포하면 Merge 시점마다 Backend가 일시적으�
 ---
 
 ## Backend CD
-```
+
+```yaml
 name: Backend Production CD
 
 on:
@@ -190,6 +191,7 @@ jobs:
           fi
 ```
 ### Backend 배포 및 자동 Rollback
+
 ```mermaid
 flowchart LR
     A[수동 CD] --> B[ECR Image 확인]
@@ -206,7 +208,8 @@ flowchart LR
     L --> M[Rollback Health Check]
 ```
 EC2의 deploy-backend.sh:
-```
+
+```bash
 #!/bin/bash
 
 set -Eeuo pipefail
@@ -281,7 +284,7 @@ exit 1
 Need U에는 AI 요청처럼 응답이 오래 걸릴 수 있는 요청이 존재한다.
 
 Backend를 즉시 종료하면 진행 중인 요청이 끊길 수 있으므로 Spring Boot Graceful Shutdown을 사용한다.
-```
+```yaml
 server:
   shutdown: graceful
 
@@ -290,10 +293,12 @@ spring:
     timeout-per-shutdown-phase: 20s
 ```
 Docker Compose:
-```
+
+```yaml
 stop_grace_period: 25s
 ```
-```
+
+```text
 종료 요청
 ↓
 신규 요청 차단
@@ -309,11 +314,13 @@ Backend 종료
 ## Frontend CD
 
 Frontend Artifact는 ECR에 다음처럼 저장된다.
-```
+
+```text
 needu-frontend-dist:<Frontend Commit SHA>
 ```
 Frontend를 Container로 실행하는 것이 아니다.
-```
+
+```text
 ECR Image Pull
 ↓
 docker create
@@ -326,7 +333,8 @@ Nginx Root 교체
 ```
 
 ### Frontend workflow_dispatch
-```
+
+```yaml
 name: Frontend Production CD
 
 on:
@@ -377,6 +385,7 @@ jobs:
             --instance-id "${{ vars.EC2_INSTANCE_ID }}"
 ```
 ### Frontend 배포 및 Rollback
+
 ```mermaid
 flowchart LR
     A[Frontend CD] --> B[ECR Image Pull]
@@ -391,7 +400,7 @@ flowchart LR
     I -->|실패| K[이전 dist 복구]
 ```
 
-```
+```bash
 #!/bin/bash
 
 set -Eeuo pipefail
@@ -453,7 +462,7 @@ exit 0
 
 ---
 
-# 3. 배포 Artifact 관리
+## 3. 배포 Artifact 관리
 
 Frontend와 Backend는 배포 형태가 다르므로 Artifact 관리 방식도 분리한다.
 
@@ -542,7 +551,7 @@ Build Once → Deploy
 
 ---
 
-# 4. Backend CD Pipeline
+## 4. Backend CD Pipeline
 
 GitHub Actions는 AWS OIDC를 통해 임시 AWS Credential을 발급받고, AWS Systems Manager Run Command를 이용해 EC2의 배포 Script를 실행한다.
 
@@ -631,7 +640,7 @@ Redis를 함께 재시작하지 않아 Cache가 불필요하게 초기화되는 
 
 ---
 
-# 5. Application Secret 관리
+## 5. Application Secret 관리
 
 ## 선택: EC2 `.env`
 
@@ -703,7 +712,7 @@ IAM 권한 추가
 
 ---
 
-# 7. Frontend CD Pipeline
+## 7. Frontend CD Pipeline
 
 Frontend는 CI에서 생성한 `dist/` Artifact를 운영 EC2의 Nginx 정적 파일 경로에 반영한다.
 
@@ -755,7 +764,7 @@ Frontend는 파일 하나씩 덮어쓰기보다 Directory 단위로 교체한다
 
 ---
 
-# 8. 배포 전략 결정
+## 8. 배포 전략 결정
 
 ## 선택: Recreate 방식의 중단 배포
 
@@ -842,7 +851,7 @@ Blue-Green 등의 무중단 배포를 위해서는 다음 구성이 추가된다
 
 ---
 
-# 9. 배포 검증 및 Rollback
+## 9. 배포 검증 및 Rollback
 
 ## 배포 성공 판단
 
@@ -917,7 +926,7 @@ ECR에 이전 Image를 유지하므로 Source Code를 다시 Build하지 않아�
 
 Health Check 실패:
 
-```
+```text
 신규 Image 실패
 ↓
 이전 SHA Image ECR Pull
@@ -931,7 +940,7 @@ Health Check
 
 배포 과정에서 Artifact 또는 Nginx 검증 실패:
 
-```
+```text
 신규 dist 제거
 ↓
 needu.prev 복구
@@ -946,7 +955,8 @@ Health Check는 통과했지만 Smoke Test에서 문제가 발견되면 **직전
 이유:
 
 > 배포와 Rollback 모두 동일한 검증 절차를 거치도록 하기 위해서다.
-### 8. DB Rollback의 한계
+
+### DB Rollback의 한계
 
 Backend Docker Image Rollback과 Database Schema Rollback은 별개의 문제다.
 
@@ -965,7 +975,7 @@ Backend Docker Image Rollback과 Database Schema Rollback은 별개의 문제다
 
 ---
 
-# 10. Monitoring
+## 10. Monitoring
 
 배포 직후 CloudWatch를 통해 다음을 확인한다.
 
@@ -990,7 +1000,7 @@ CloudWatch
 
 ---
 
-# 11. 배포 보안
+## 11. 배포 보안
 
 ```text
 GitHub Actions
@@ -1043,7 +1053,7 @@ Docker Image = Application Code
 
 ---
 
-# 12. 동시 배포 방지
+## 12. 동시 배포 방지
 
 EC2가 한 대이므로 두 Deployment가 동시에 실행되면 Container 상태가 충돌할 수 있다.
 
@@ -1067,7 +1077,7 @@ Production CD 실행 중
 
 ---
 
-# 13. 전체 CD Pipeline
+## 13. 전체 CD Pipeline
 
 Frontend와 Backend를 함께 배포하는 경우 Backend를 먼저 배포하고 Health Check가 성공한 이후 Frontend를 반영한다.
 
@@ -1105,57 +1115,56 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 
 ---
 
-# 14. CI / CD 경계
+## 14. CI / CD 경계
 
-<h4>CI</h4>
+### CI
 
-한계 | 내용
--- | --
-실제 외부 연동 검증 한계 | Kakao, LLM 실환경 문제까지 CI가 모두 보장하지 못함
-AI 평가 기준 초기 단계 | Prompt/추천 품질을 완전히 자동 판단하기 어려움
-Integration Test 비용 | 모든 PR에 적용하지 않고 main 배포 후보에만 수행
-GitHub Actions 의존 | GitHub Actions 장애 시 CI 중단
-Private Repo 비용 | 개발 규모 증가 시 Actions 사용량 증가 가능
+| 한계 | 내용 |
+| --- | --- |
+| 실제 외부 연동 검증 한계 | Kakao, LLM 실환경 문제까지 CI가 모두 보장하지 못함 |
+| AI 평가 기준 초기 단계 | Prompt/추천 품질을 완전히 자동 판단하기 어려움 |
+| Integration Test 비용 | 모든 PR에 적용하지 않고 main 배포 후보에만 수행 |
+| GitHub Actions 의존 | GitHub Actions 장애 시 CI 중단 |
+| Private Repo 비용 | 개발 규모 증가 시 Actions 사용량 증가 가능 |
 
-<h4>CD</h4>
+### CD
 
-한계 | 내용
--- | --
-Recreate Downtime | Backend 교체 중 API 처리 불가
-단일 EC2 | EC2 장애 시 전체 서비스 장애
-Smoke Test 수동 | 담당자가 직접 확인해야 함
-DB Rollback 자동화 없음 | Image Rollback과 Schema Rollback 분리
-Secret 수동 관리 | .env 변경 및 Rotation 자동화 없음
-Frontend ECR 방식 | 정적 파일을 Image로 포장하는 우회적 방식
+| 한계 | 내용 |
+| --- | --- |
+| Recreate Downtime | Backend 교체 중 API 처리 불가 |
+| 단일 EC2 | EC2 장애 시 전체 서비스 장애 |
+| Smoke Test 수동 | 담당자가 직접 확인해야 함 |
+| DB Rollback 자동화 없음 | Image Rollback과 Schema Rollback 분리 |
+| Secret 수동 관리 | .env 변경 및 Rotation 자동화 없음 |
+| Frontend ECR 방식 | 정적 파일을 Image로 포장하는 우회적 방식 |
 
-<h5>CI/CD 공통 한계</h5>
+### CI/CD 공통 한계
 
-한계 | 내용
--- | --
-main과 Production 시차 | main에 여러 변경사항이 쌓인 뒤 한 번에 배포될 수 있음
-문제 원인 범위 증가 | 여러 Commit이 한 배포에 포함되면 장애 원인을 좁힐 범위가 커질 수 있음
-외부 서비스 의존 | GitHub Actions, ECR, SSM 장애 시 Pipeline 진행 불가
-수동 Production 결정 | 담당자 부재 시 긴급 배포가 지연될 수 있음
+| 한계 | 내용 |
+| --- | --- |
+| main과 Production 시차 | main에 여러 변경사항이 쌓인 뒤 한 번에 배포될 수 있음 |
+| 문제 원인 범위 증가 | 여러 Commit이 한 배포에 포함되면 장애 원인을 좁힐 범위가 커질 수 있음 |
+| 외부 서비스 의존 | GitHub Actions, ECR, SSM 장애 시 Pipeline 진행 불가 |
+| 수동 Production 결정 | 담당자 부재 시 긴급 배포가 지연될 수 있음 |
 
-<h5>최종 CI/CD 경계</h5>
+### 최종 CI/CD 경계
 
-  | CI | CD
--- | -- | --
-목적 | 배포 가능한 Artifact 검증/생성 | Artifact를 실제 운영에 반영
-Trigger | PR / main Push | workflow_dispatch
-Backend 결과 | ECR Docker Image | EC2 Backend 실행
-Frontend 결과 | ECR dist 운반용 Image | Nginx 정적 파일 반영
-AI | Logic 검증 | 별도 CD 없음
-실패 | Merge 차단 또는 Artifact 생성 중단 | 자동 Rollback + 필요 시 사람 개입
-EC2 접근 | 없음 | SSM
+| 구분 | CI | CD |
+| --- | --- | --- |
+| 목적 | 배포 가능한 Artifact 검증/생성 | Artifact를 실제 운영에 반영 |
+| Trigger | PR / main Push | workflow_dispatch |
+| Backend 결과 | ECR Docker Image | EC2 Backend 실행 |
+| Frontend 결과 | ECR dist 운반용 Image | Nginx 정적 파일 반영 |
+| AI | Logic 검증 | 별도 CD 없음 |
+| 실패 | Merge 차단 또는 Artifact 생성 중단 | 자동 Rollback + 필요 시 사람 개입 |
+| EC2 접근 | 없음 | SSM |
 
 
-<p>최종적으로 Need U V1의 CI/CD는 <strong>최대한 복잡한 자동화를 만드는 것이 아니라, 작은 팀에서도 동일한 코드 검증 → 동일 Artifact 생성 → 동일 배포 → 실패 시 복구가 반복될 수 있도록 만드는 것</strong>을 목표로 한다.</p>
-<!-- notionvc: a0817a4e-fafa-4612-9304-30477b49178f -->
+최종적으로 Need U V1의 CI/CD는 **최대한 복잡한 자동화를 만드는 것이 아니라, 작은 팀에서도 동일한 코드 검증 → 동일 Artifact 생성 → 동일 배포 → 실패 시 복구가 반복될 수 있도록 만드는 것**을 목표로 한다.
 
 ---
 
-# 최종 흐름
+## 최종 흐름
 
 ## Frontend
 
@@ -1211,5 +1220,3 @@ main CI
 → 이전 SHA Image 실행
 → Rollback Health Check
 ```
-
-
