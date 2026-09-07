@@ -58,16 +58,13 @@ Public Repository로 전환하여 CI 비용을 줄이기보다는 Private 상태
 
 V1 예상치는 다음과 같다.
 
-CI | 예상 실행 시간
--- | --
-Backend PR 검사 | 약 2~5분
-Backend main 검사 | 약 3~7분
-Frontend PR 검사 | 약 1~2분
-Frontend main + E2E | 약 3~5분
-AI CI | 약 1~3분
-
-
-<!-- notionvc: 91d4e74b-c6a0-479c-bab8-0b444f9eebe3 -->
+| CI | 예상 실행 시간 |
+| --- | --- |
+| Backend PR 검사 | 약 2~5분 |
+| Backend main 검사 | 약 3~7분 |
+| Frontend PR 검사 | 약 1~2분 |
+| Frontend main + E2E | 약 3~5분 |
+| AI CI | 약 1~3분 |
 
 예를 들어:
 ```
@@ -90,11 +87,11 @@ CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, C
 Need U는 다음 Branch 구조를 사용한다.
 
 
-Repository | Branch 전략 | 이유
--- | -- | --
-Frontend | feature → dev → main | 개발 중 상태와 실제 Release 후보 분리
-Backend | feature → dev → main | Backend 개발자 2명의 변경사항 통합
-AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음
+| Repository | Branch 전략 | 이유 |
+| --- | --- | --- |
+| Frontend | feature → dev → main | 개발 중 상태와 실제 Release 후보 분리 |
+| Backend | feature → dev → main | Backend 개발자 2명의 변경사항 통합 |
+| AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음 |
 
 
 #### Backend에서 `dev`가 필요한 이유
@@ -102,7 +99,8 @@ AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음
 Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 수정한다.
 
 다음 기능들이 하나의 Application에서 동작한다.
-```
+
+```text
 로그인
 친구
 추천
@@ -123,7 +121,8 @@ feature/*
 Frontend 개발자는 1명이므로 여러 개발자의 코드를 통합하기 위한 목적은 아니다.
 
 Frontend에서는:
-```
+
+```text
 dev
 = 개발 중 변경사항 누적
 
@@ -133,10 +132,12 @@ main
 로 역할을 분리한다.
 
 `main`에서는 Production Build, Playwright E2E, ECR용 Frontend Artifact Image 생성이 이루어지므로 실제 배포 가능한 변경이 확정됐을 때만 `main`으로 반영한다.
+
 #### Hotfix 정책
 
 정상적인 개발은:
-```
+
+```text
 feature → dev → main
 ```
 으로 진행한다.
@@ -149,7 +150,8 @@ feature → dev → main
 - 추천 기능 사용 불가
 
 이 경우 `main`에서 직접 `hotfix/*`를 분기한다.
-```
+
+```text
 main
  ↓
 hotfix/kakao-login
@@ -161,14 +163,16 @@ main
 `dev`가 아닌 `main`에서 분기하는 이유는 `dev`에 아직 배포되지 않은 다른 기능이 들어 있을 수 있기 때문이다.
 
 Hotfix라고 CI를 생략하지 않는다.
-```
+
+```text
 hotfix → main PR
 → main PR과 동일한 검증
 → Merge
 → 긴급 배포
 ```
 이후 동일한 수정 내용을 dev에도 반영한다.
-```
+
+```text
 hotfix → main
            ↓
       main → dev
@@ -287,7 +291,8 @@ ECR은 Docker/OCI Image를 저장하기 위한 Registry이므로 Frontend Artifa
 따라서 V1에서는 `dist/`를 GitHub Actions Artifact로 저장하고, CD에서 해당 Artifact를 다운로드하여 EC2의 Nginx 정적 파일 경로에 배포한다.
 
 ### Frontend Workflow 예시
-```
+
+```yaml
 name: Frontend CI
 
 on:
@@ -377,8 +382,9 @@ jobs:
             $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
 ```
 
-### Dockerfile.artifact:
-```
+### Dockerfile.artifact
+
+```dockerfile
 FROM alpine:latest
 
 COPY dist /dist
@@ -416,7 +422,8 @@ flowchart LR
 
 ### feature → dev
 빠른 검증 위주로 수행한다.
-```
+
+```text
 Build
 ↓
 Unit Test
@@ -439,7 +446,8 @@ Integration Test를 `main` 관련 PR에만 추가하는 이유는 Need U Backend
 Unit Test는 Mock 기반으로 검증하지만 Release 후보에서는 실제 DB/Redis와의 기본 연동도 한 번 더 검증한다.
 
 ### main Push
-```
+
+```text
 재검증
 ↓
 Docker Build
@@ -450,7 +458,8 @@ ECR Push
 ```
 
 ### Backend Workflow 예시
-```
+
+```yaml
 name: Backend CI
 
 on:
@@ -610,19 +619,22 @@ AI Repository에서는 다음과 같은 자산을 관리한다.
 - Evaluation Data
 
 따라서:
-```
+
+```text
 AI Server 없음
 ≠
 AI CI 필요 없음
 ```
 Branch 구조는:
-```
+
+```text
 feature/*
    ↓
  main
 ```
 PR에서는 가능한 범위에서:
-```
+
+```text
 Prompt / Logic Test
 ↓
 응답 Schema 검증
@@ -681,13 +693,13 @@ Docker Compose
 
 ### Docker Image / Artifact 관리
 
-항목 | Backend | Frontend
--- | -- | --
-Artifact | Docker Image | dist를 담은 운반용 Image
-Registry | ECR | ECR
-Tag | Git Commit SHA | Git Commit SHA
-latest | 사용 안 함 | 사용 안 함
-Push | main CI | main CI
+| 항목 | Backend | Frontend |
+| --- | --- | --- |
+| Artifact | Docker Image | dist를 담은 운반용 Image |
+| Registry | ECR | ECR |
+| Tag | Git Commit SHA | Git Commit SHA |
+| latest | 사용 안 함 | 사용 안 함 |
+| Push | main CI | main CI |
 
 
 Commit SHA를 사용하는 이유는 실제 운영 Artifact가 어떤 코드에서 만들어졌는지 추적할 수 있기 때문이다.
@@ -859,15 +871,15 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 ## 8. 실패 처리 정책
 
 
-실패 | 처리
--- | --
-Frontend Type/Lint/Build | Merge 차단
-Backend Unit Test/Build | Merge 차단
-Backend Integration Test | main Merge 차단
-Docker Build Check | main Merge 차단
-AI 검증 | main Merge 차단
-Frontend main E2E 실패 | Frontend Artifact Image 생성 중단
-Backend main CI 실패 | ECR Push 중단
+| 실패 | 처리 |
+| --- | --- |
+| Frontend Type/Lint/Build | Merge 차단 |
+| Backend Unit Test/Build | Merge 차단 |
+| Backend Integration Test | main Merge 차단 |
+| Docker Build Check | main Merge 차단 |
+| AI 검증 | main Merge 차단 |
+| Frontend main E2E 실패 | Frontend Artifact Image 생성 중단 |
+| Backend main CI 실패 | ECR Push 중단 |
 
 
 
@@ -950,7 +962,8 @@ main Push
 ```
 
 ### AI
-```
+
+```text
 feature → main PR
 Prompt / Logic / Schema / Evaluation
 
