@@ -50,65 +50,133 @@ GitHub의 Branch Protection / Ruleset에서는 **Required Status Check가 성공
 - Docker Image Build와 ECR 연동이 가능하다.
 - V1의 **빠른 구축 + 낮은 운영 복잡도** 기준에 가장 적합하다.
 
+#### GitHub Actions 비용 고려
+
+Need U Repository는 내부 소스와 서비스 구현 내용을 포함하므로 Private으로 운영한다.
+
+Public Repository로 전환하여 CI 비용을 줄이기보다는 Private 상태를 유지하고, **예상 CI 실행량이 현재 GitHub Plan의 포함량 안에 들어오는지 확인하는 방식**으로 운영한다.
+
+V1 예상치는 다음과 같다.
+
+CI | 예상 실행 시간
+-- | --
+Backend PR 검사 | 약 2~5분
+Backend main 검사 | 약 3~7분
+Frontend PR 검사 | 약 1~2분
+Frontend main + E2E | 약 3~5분
+AI CI | 약 1~3분
+
+
+<!-- notionvc: 91d4e74b-c6a0-479c-bab8-0b444f9eebe3 -->
+
+예를 들어:
+```
+하루 약 8회 CI
+× 평균 약 3분
+× 20 영업일
+
+≈ 480분 / 월
+```
+정도로 예상한다.
+
+이는 V1 규모의 내부 추정치이며 실제 사용량은 GitHub Billing에서 확인한다.
+
+CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, Cache 적용 등을 먼저 검토한다.
+
 ---
 
 ## 2. Branch 및 CI Trigger 정책
 
 Need U는 다음 Branch 구조를 사용한다.
 
-```text
+```
+
+Repository | Branch 전략 | 이유
+-- | -- | --
+Frontend | feature → dev → main | 개발 중 상태와 실제 Release 후보 분리
+Backend | feature → dev → main | Backend 개발자 2명의 변경사항 통합
+AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음
+
+```
+#### Backend에서 `dev`가 필요한 이유
+
+Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 수정한다.
+
+다음 기능들이 하나의 Application에서 동작한다.
+```
+로그인
+친구
+추천
+PostgreSQL
+Redis
+LLM 연동
+```
+따라서 각 feature를 바로 main에 넣기보다 먼저 dev에서 통합하여 충돌이나 연동 문제를 확인하고, 실제 Release 후보만 main에 Merge한다.
+```
 feature/*
-   ↓ PR
+   ↓
+  dev
+   ↓
+ main
+```
+#### Frontend에서 `dev`가 필요한 이유
+
+Frontend 개발자는 1명이므로 여러 개발자의 코드를 통합하기 위한 목적은 아니다.
+
+Frontend에서는:
+```
 dev
-   ↓ PR
+= 개발 중 변경사항 누적
+
+main
+= 실제 배포 후보
+```
+로 역할을 분리한다.
+
+`main`에서는 Production Build, Playwright E2E, ECR용 Frontend Artifact Image 생성이 이루어지므로 실제 배포 가능한 변경이 확정됐을 때만 `main`으로 반영한다.
+#### Hotfix 정책
+
+정상적인 개발은:
+```
+feature → dev → main
+```
+으로 진행한다.
+
+하지만 운영 중 다음과 같은 핵심 장애가 발생하면 정기 배포까지 기다리기 어렵다.
+
+- 카카오 로그인 전체 실패
+- AI 대화 전체 실패
+- 친구 조회 지속적인 500
+- 추천 기능 사용 불가
+
+이 경우 `main`에서 직접 `hotfix/*`를 분기한다.
+```
+main
+ ↓
+hotfix/kakao-login
+ ↓
+PR
+ ↓
 main
 ```
+`dev`가 아닌 `main`에서 분기하는 이유는 `dev`에 아직 배포되지 않은 다른 기능이 들어 있을 수 있기 때문이다.
 
-### Feature → Dev
-
-개발한 기능을 개발 기준 Branch에 통합하는 단계다.
-
-```text
-feature → dev PR
-      ↓
-     CI
-      ↓
-성공 시 Merge
+Hotfix라고 CI를 생략하지 않는다.
 ```
-
-PR이 생성되거나 PR에 새로운 Commit이 Push되면 CI를 다시 실행한다.
-
-목적은 **현재 변경사항을 dev에 합쳐도 문제가 없는지 확인하는 것**이다.
-
-### Dev → Main
-
-실제 배포 기준 코드를 만드는 단계다.
-
-```text
-dev → main PR
-      ↓
-     CI
-      ↓
-성공 시 Merge
-      ↓
-main Push
-      ↓
-최종 CI
+hotfix → main PR
+→ main PR과 동일한 검증
+→ Merge
+→ 긴급 배포
 ```
+이후 동일한 수정 내용을 dev에도 반영한다.
+```
+hotfix → main
+           ↓
+      main → dev
+```
+이를 통해 다음 정기 배포에서 이미 수정한 장애가 다시 발생하는 것을 방지한다.
 
-main 병합 이후에는 여러 변경사항이 실제로 합쳐진 최종 코드 상태를 다시 확인한다.
 
-Backend의 경우 이 검증까지 성공하면 Docker Image를 생성하여 ECR에 저장한다.
-
-### Feature Branch의 일반 Commit
-
-Feature Branch의 모든 Commit마다 CI를 실행하지 않는다.
-
-개발 과정에서는 개발자가 필요에 따라 로컬에서 Build / Test를 수행하고, 팀 코드에 통합할 준비가 된 PR 시점부터 자동 CI를 적용한다.
-
-> **Tag 생성은 CI Trigger로 사용하지 않는다.**
->
-> V1에서는 Semantic Version 기반 Release를 별도로 운영하지 않고, `dev → main` 병합과 Git Commit SHA를 기준으로 배포 버전을 관리한다.
 
 ---
 
@@ -143,10 +211,13 @@ flowchart LR
 ### PR 생성 및 수정
 
 ```text
-Dependency 설치
-→ Type Check
-→ Lint / Format
-→ Vite Build
+Type Check
+↓
+Lint
+↓
+Vite Build
+↓
+Merge 가능
 ```
 
 - **Type Check**
@@ -163,12 +234,21 @@ Dependency 설치
 ### main 병합 이후
 
 ```text
-main
-→ Type Check
-→ Lint / Format
-→ Production Build
-→ dist 생성
-→ Playwright E2E
+Type Check
+↓
+Lint
+↓
+Production Build
+↓
+Playwright E2E
+↓
+dist 생성
+↓
+파일 운반용 Docker Image 생성
+↓
+Commit SHA Tag
+↓
+ECR Push
 ```
 
 - **Playwright E2E**
@@ -207,6 +287,104 @@ ECR은 Docker/OCI Image를 저장하기 위한 Registry이므로 Frontend Artifa
 
 따라서 V1에서는 `dist/`를 GitHub Actions Artifact로 저장하고, CD에서 해당 Artifact를 다운로드하여 EC2의 Nginx 정적 파일 경로에 배포한다.
 
+### Frontend Workflow 예시
+```
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_REPOSITORY: needu-frontend-dist
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # TypeScript 오류 확인
+      - run: npm run type-check
+
+      # 코드 규칙 확인
+      - run: npm run lint
+
+      # 실제 dist가 생성 가능한지 확인
+      - run: npm run build
+
+  release-artifact:
+    needs: check
+
+    # Release Artifact는 main에 반영된 경우에만 생성
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      # 실제 배포 후보에서만 사용자 흐름 E2E 수행
+      - name: Playwright E2E
+        run: |
+          npx playwright install --with-deps
+          npx playwright test
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.FRONTEND_CI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Frontend를 Container로 실행하기 위한 Image가 아니다.
+      # dist를 EC2까지 전달하기 위한 파일 운반용 Image다.
+      - name: Build and Push Artifact Image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build \
+            -f Dockerfile.artifact \
+            -t $REGISTRY/$ECR_REPOSITORY:${{ github.sha }} .
+
+          docker push \
+            $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
+```
+
+### Dockerfile.artifact:
+```
+FROM alpine:latest
+
+COPY dist /dist
+```
+
 ---
 
 ## 4. Backend CI
@@ -237,54 +415,148 @@ flowchart LR
     O --> P["CD 대기"]
 ```
 
-### PR 생성 및 수정
-
-```text
-Compile / Build
-→ Unit Test
-→ Format / Static Check
-→ Docker Image Build 확인
+### feature → dev
+빠른 검증 위주로 수행한다.
+```
+Build
+↓
+Unit Test
+↓
+Format / Static Check
 ```
 
-- **Compile / Build**
-  - Spring Boot 전체 코드가 정상적으로 컴파일되고 빌드되는지 확인한다.
-  - 실행 자체가 불가능한 코드가 기준 Branch에 들어가는 것을 방지한다.
+### dev/hotfix → main
+Release 후보이므로 실제 PostgreSQL과 Redis를 이용한 Integration Test와 Docker Image Build까지 확인한다.
 
-- **Unit Test**
-  - 친구, 취향, 추천, 인증 등 핵심 비즈니스 로직을 검증한다.
-  - DB, Redis, Kakao API, LLM API 등 외부 의존성은 필요한 경우 Mock으로 대체한다.
-  - 코드 변경으로 기존 비즈니스 로직이 깨지는 회귀 문제를 확인한다.
+```
+위 검사
+↓
+Integration Test
+↓
+Docker Image Build Check
+```
+Integration Test를 `main` 관련 PR에만 추가하는 이유는 Need U Backend가 PostgreSQL과 Redis를 핵심 기능에서 사용하기 때문이다.
 
-- **Format / Static Check**
-  - 코드 스타일과 기본 품질을 확인한다.
-  - 실제 사용하는 Checkstyle, Spotless 등의 도구가 있는 경우 해당 설정을 기준으로 검증한다.
+Unit Test는 Mock 기반으로 검증하지만 Release 후보에서는 실제 DB/Redis와의 기본 연동도 한 번 더 검증한다.
 
-- **Docker Image Build**
-  - 실제 배포 단위인 Docker Image가 정상적으로 만들어지는지 확인한다.
-  - Spring Boot Build는 성공했지만 Dockerfile이나 Build Context 문제로 실제 배포 Image 생성이 실패하는 상황을 미리 확인한다.
-
-PR에서는 **Docker Image Build 가능 여부까지만 확인하며 ECR에는 Push하지 않는다.**
-
-### main 병합 이후
-
-```text
-main Push
-→ Build
-→ Unit Test
-→ Docker Image Build
-→ Git Commit SHA Tag
-→ ECR Push
+### main Push
+```
+재검증
+↓
+Docker Build
+↓
+Commit SHA Tag
+↓
+ECR Push
 ```
 
-main은 실제 배포 기준 Branch이므로 최종 검증에 성공한 Backend Image를 ECR에 저장한다.
+### Backend Workflow 예시
+```
+name: Backend CI
 
-Image Tag는 `latest` 대신 Git Commit SHA를 사용한다.
+on:
+  pull_request:
+    branches: [dev, main]
 
-```text
-needu-backend:a82f3c1
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_REPOSITORY: needu-backend
+
+jobs:
+  fast-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - run: chmod +x gradlew
+
+      - name: Unit Test
+        run: ./gradlew test
+
+      - name: Build
+        run: ./gradlew build
+
+  integration-check:
+    needs: fast-check
+
+    # main으로 들어가는 Release 후보 또는 main 최종 상태에서만 수행
+    if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: needu_test
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 실제 프로젝트에 integrationTest Task가 구성된 경우 사용
+      - name: Integration Test
+        run: ./gradlew integrationTest
+
+      # Dockerfile 자체가 정상적으로 Build되는지도 확인
+      - name: Docker Build Check
+        run: docker build -t needu-backend:ci-check .
+
+  ecr-push:
+    needs: integration-check
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.BACKEND_CI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build \
+            -t $REGISTRY/$ECR_REPOSITORY:${{ github.sha }} .
+
+          docker push \
+            $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
 ```
 
-이를 통해 실제 배포된 코드와 Docker Image를 연결하여 추적할 수 있다.
+integrationTest Task는 실제 Backend 프로젝트에 해당 Task가 구성되어 있다는 전제이며, 없으면 Testcontainers 또는 별도의 Integration Test Task 구성 후 적용한다.
+
 
 ---
 
@@ -317,25 +589,61 @@ needu-backend:a82f3c1
 V1에서는 별도의 AI Server를 운영하지 않는다.
 
 ```text
+User
+↓
 Backend
-   ↓
+↓
 External LLM API
+↓
+Backend
+↓
+User
 ```
 
-AI 기능은 Backend가 외부 LLM API를 직접 호출하는 구조이므로 독립적인 AI 배포 단위가 없다.
+하지만 AI Repository 자체는 사용한다.
 
-따라서 별도의 AI CI Pipeline은 구성하지 않는다.
+AI Repository에서는 다음과 같은 자산을 관리한다.
+- Prompt
+- LLM 응답 Schema
+- 추천/취향 분석 Logic
+- Parsing Rule
+- Evaluation Code
+- Evaluation Data
 
-프롬프트 생성, LLM 요청 생성, 응답 처리 등 Backend 내부에 포함된 AI 관련 로직은 Backend Unit Test 범위에서 검증한다.
+따라서:
+```
+AI Server 없음
+≠
+AI CI 필요 없음
+```
+Branch 구조는:
+```
+feature/*
+   ↓
+ main
+```
+PR에서는 가능한 범위에서:
+```
+Prompt / Logic Test
+↓
+응답 Schema 검증
+↓
+Evaluation
+```
+을 수행한다.
 
-실제 외부 LLM API 호출 자체는 CI의 안정성과 비용을 고려하여 Unit Test에서는 Mock으로 대체하는 것을 기본으로 한다.
+AI는 별도 Docker Image나 Production Server가 없으므로 **독립적인 Production CD는 구성하지 않는다.**
+
+검증된 AI Logic은 Backend에 반영되고 실제 배포는 Backend CI/CD를 통해 수행된다.
+
 
 ---
 
 ## 6. Docker Image 관리
 
-### Registry
+### Docker Registry 사용 이유
 
+롤백의 용이함을 위해 Docker Registry를 사용한다.
 Backend Docker Image의 Registry로 **Amazon ECR**을 사용한다.
 
 ### ECR을 사용하는 이유
@@ -370,6 +678,28 @@ Docker Compose
 - **비용 대비 실익**: 이 규모(이미지 1개, 용량 몇 GB)에서 ECR 비용은 월 $0.5 안팎이다. Private 저장소를 유지하는 데 드는 비용이 사실상 없으므로, 위 이유들로 얻는 이득(로직 보호, 배포 안정성, 운영 단순화)을 포기할 이유가 없다.
 
 즉, ECR을 쓰는 1차 이유는 "CI와 CD 사이에 이미지를 보관할 장소가 필요하다"는 구조적 이유이고, 그중 Public이 아닌 Private을 쓰는 이유는 "배포가 안전한가"가 아니라 "선물 추천이라는 우리 서비스의 핵심 로직을 타 서비스에 노출하지 않기 위함"이라는 서비스 측면의 판단이다.
+
+
+### Docker Image / Artifact 관리
+```
+
+항목 | Backend | Frontend
+-- | -- | --
+Artifact | Docker Image | dist를 담은 운반용 Image
+Registry | ECR | ECR
+Tag | Git Commit SHA | Git Commit SHA
+latest | 사용 안 함 | 사용 안 함
+Push | main CI | main CI
+
+
+```
+Commit SHA를 사용하는 이유는 실제 운영 Artifact가 어떤 코드에서 만들어졌는지 추적할 수 있기 때문이다.
+```
+needu-backend:a82f3c1
+
+needu-frontend-dist:93fbc21
+```
+Frontend와 Backend는 별도 Repository이므로 서로 다른 SHA를 가진다.
 
 ### Repository 구성
 
@@ -531,29 +861,24 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 
 ## 8. 실패 처리 정책
 
-CI의 어느 단계에서든 실패하면 이후 단계로 진행하지 않는다.
-
-### PR 단계
-
-```text
-CI 실패
-   ↓
-GitHub Actions 실패 표시
-   ↓
-PR Merge 차단
-   ↓
-실패 Step / Log 확인
-   ↓
-코드 수정
-   ↓
-다시 Push
-   ↓
-CI 재실행
 ```
 
-GitHub Branch Protection의 Required Status Check를 적용하여 필요한 CI가 성공하지 않으면 `dev` 또는 `main`에 Merge할 수 없도록 설정한다.
+실패 | 처리
+-- | --
+Frontend Type/Lint/Build | Merge 차단
+Backend Unit Test/Build | Merge 차단
+Backend Integration Test | main Merge 차단
+Docker Build Check | main Merge 차단
+AI 검증 | main Merge 차단
+Frontend main E2E 실패 | Frontend Artifact Image 생성 중단
+Backend main CI 실패 | ECR Push 중단
 
-[GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges/in-your-repository/managing-protected-branches/about-protected-branches)
+```
+
+
+`main` Push 이후 발생하는 실패는 이미 Merge가 완료된 상태이므로 Merge 자체를 되돌리는 것이 아니라 **배포 Artifact 생성 자체를 중단**한다.
+
+따라서 실패한 `main` Commit은 Production CD 대상이 될 수 없다.
 
 ### 실패 상황별 처리
 
@@ -587,45 +912,57 @@ CI 실패 결과는 다음을 통해 확인한다.
 
 ```text
 feature → dev PR
-→ Type Check
-→ Lint / Format
-→ Vite Build
-→ 성공 시 Merge
+Type Check
+→ Lint
+→ Build
+→ Merge
 
-dev → main PR
-→ Type Check
-→ Lint / Format
-→ Vite Build
-→ 성공 시 Merge
+dev / hotfix → main PR
+Type Check
+→ Lint
+→ Build
+→ Merge
 
-main
-→ Production Build
-→ dist 생성
+main Push
+Production Build
 → Playwright E2E
-→ 성공 시 CD 대기
+→ dist
+→ 운반용 Image
+→ SHA Tag
+→ ECR Push
 ```
 
 ### Backend
 
 ```text
 feature → dev PR
-→ Compile / Build
+Build
 → Unit Test
-→ Format / Static Check
-→ Docker Image Build 확인
-→ 성공 시 Merge
+→ Merge
 
-dev → main PR
-→ 동일 검증
-→ 성공 시 Merge
+dev / hotfix → main PR
+Build
+→ Unit Test
+→ Integration Test
+→ Docker Build Check
+→ Merge
+
+main Push
+재검증
+→ Docker Build
+→ SHA Tag
+→ ECR Push
+```
+
+### AI
+```
+feature → main PR
+Prompt / Logic / Schema / Evaluation
 
 main
-→ Build
-→ Unit Test
-→ Docker Image Build
-→ Git Commit SHA Tag
-→ ECR Push
-→ CD 대기
+→ 검증된 AI Logic 상태
+
+Production CD 없음
 ```
 
 ---
