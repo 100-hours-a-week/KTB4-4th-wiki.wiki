@@ -17,3 +17,14 @@
 - [[스프린트 백로그|Sprint‐Backlog]]
 
 </details>
+
+## 프로젝트 설계
+### 
+- [[기술 검토 및 스택 선정|Frontend-Architecture-&-Tech-Stack]]
+
+### BE
+- [[ERD 및 API 설계|ERD-&-API-Design]]
+
+### CLOUD
+
+### AI
