@@ -223,6 +223,7 @@ sequenceDiagram
 - 추출·요약·리스트 생성이 이어서 돌기 때문에 지연이 길고 편차가 크다. 동기로 두면 타임아웃 값을 정할 수 없으므로 작업 등록 후 폴링으로 나눈다.
 - 두 상품 리스트를 이 시점에 함께 만든다. 리스트는 유니크하기 때문에 누가 언제 보든 결과가 같고, 화면 진입마다 다시 계산할 이유가 없다.
 - 검색과 하드필터는 두 모드가 공유하고 스코어 함수와 이유 생성 프롬프트만 분기한다. 모드별로 엔드포인트를 나누지 않는다.
+- 추천 이유는 상품 단위가 아니라 **검색 쿼리 단위**로 만든다. 같은 취향 문장에서 같은 유사도 대역으로 걸린 상품들은 사실상 같은 이유로 뽑힌 것이라, 상품마다 문장을 새로 생성하면 같은 말을 다르게 쓰는 데 호출을 쓰게 된다. 쿼리마다 한 번 생성해 그 쿼리에 걸린 상품이 공유한다.
 - 세션 원문은 `close` 시점에 즉시 지운다. AI 서버는 대화 원문을 보관하지 않는다.(추천 시스템 고도화에 사용할수 있기 때문에 개인정보 처리 방침에 대한 내용을 공지하고 원문을 저장할지 고민중인 부분)
 - 작업 결과는 완료 후 10분간만 보관한다. 백엔드가 받아 저장하면 AI 서버에 남길 이유가 없다.
 - 취향 항목을 그대로 임베딩하지 않는다. 사용자는 "짐 많아지는 게 싫어요"라고 말하고 상품 설명에는 "초경량 220g 접이식"이라고 적혀 있어 겹치는 어휘가 없다. 검색 전에 상품 설명과 같은 결의 문장으로 바꾼다.
@@ -294,7 +295,7 @@ sequenceDiagram
 ### 설계 이유
 
 - 리스트를 미리 만들어 백엔드가 저장하므로, 친구 목록을 훑는 동안 한 명을 누를 때마다 추천 이유 생성을 기다리는 일이 없다.
-- `limit` 기본값은 화면 노출 개수가 아니라 저장할 개수다. NU-07 예산 조절바가 저장된 목록 위에서 도는 클라이언트 필터라, 적게 저장하면 예산을 좁혔을 때 결과가 0이 된다.
+- `limit` 기본값은 화면 노출 개수가 아니라 저장할 개수다. NU-07 예산 조절바가 저장된 목록 위에서 도는 클라이언트 필터라, 적게 저장하면 예산을 좁혔을 때 결과가 0이 된다. 한 모드당 20개이며, 한 번의 취향 추출에서 나오는 상품은 `self`·`gift` 합쳐 최대 40개다. 두 리스트는 같은 후보 풀에서 뽑히므로 상품이 겹칠 수 있고, 그래서 실제 고유 상품 수는 40개보다 적다.
 - 요청에 예산·관계·상황 입력이 없다. 리스트는 프로필 마다 다른 유니크한 함수이다. 관계를 나타내는 스키마가 없기 때문에 모두가 자신의 취향 관심사 요약 프로필을 볼수 있다.
 - 최소 점수 컷을 둔다. 자체 DB에서 검색하면 딱 맞는 상품이 없어도 "가장 가까운 것"은 항상 나오므로, 기준이 없으면 관련 없는 상품으로 목록을 채우게 된다.
 - 결과 0건은 장애가 아니므로 `200`과 빈 `items`를 반환하고 `emptyReason`으로 원인을 구분한다.
@@ -504,7 +505,7 @@ sequenceDiagram
 | `generatedAt` | string(ISO8601) | 생성 시각 |
 | `mode` | string | `self` 또는 `gift` |
 | `priceRange` | object 또는 null | 목록의 가격 분포. 결과가 없으면 `null` |
-| `items` | array&lt;item&gt; | 추천 목록. 최소 0개, 기본 최대 40개 |
+| `items` | array&lt;item&gt; | 한 모드의 추천 목록. 최소 0개, 기본 최대 20개 |
 | `emptyReason` | string 또는 null | `items`가 비었을 때의 원인 |
 | `suggestion` | string 또는 null | 조건부 필수. 결과 없음 화면에서 안내할 행동 |
 | `funnel` | object | 단계별 잔존 후보 수 |
@@ -522,7 +523,7 @@ sequenceDiagram
 | `priceBand` | integer | 가격대 구간. 다양성 선별과 조절바에 사용 |
 | `rank` | integer | 0부터 시작하는 순위 |
 | `score` | number | 모드별 최종 스코어 |
-| `reason` | string | 이 사람과 이 상품이 어울리는 이유 |
+| `reason` | string | 이 사람과 이 상품이 어울리는 이유. 상품마다 새로 쓰지 않고, 같은 검색 쿼리에 걸린 상품은 같은 문장을 공유한다 |
 | `matchedSignals` | array&lt;object&gt; | 이 상품이 걸린 취향 신호 |
 | `ranking` | object | 스코어 인자와 랭커 버전 |
 
@@ -565,7 +566,7 @@ sequenceDiagram
     }
   ],
   "emptyReason": null,
-  "funnel": { "retrieved": 412, "afterHardFilter": 268, "afterScoreFloor": 91, "returned": 40 }
+  "funnel": { "retrieved": 412, "afterHardFilter": 268, "afterScoreFloor": 91, "returned": 20 }
 }
 ```
 
@@ -995,7 +996,7 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `excludeCategories` | array&lt;string&gt; | 선택. 사용자가 설정한 제외 카테고리 |
 | `excludeProductIds` | array&lt;string&gt; | 선택. 피드백으로 누적된 제외 상품 |
 | `feedbackSummary` | object | 선택. `likedProductIds`, `dislikedProductIds`, `alreadyHaveProductIds`, `hiddenProductIds`, `dislikedSignals` |
-| `limit` | integer | 선택. 기본 40. 화면 노출 개수가 아니라 저장할 개수 |
+| `limit` | integer | 선택. 기본 20. 화면 노출 개수가 아니라 저장할 개수 |
 
 ```json
 {
@@ -1011,7 +1012,7 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
     "hiddenProductIds": [],
     "dislikedSignals": ["캠핑 조명"]
   },
-  "limit": 40
+  "limit": 20
 }
 ```
 
