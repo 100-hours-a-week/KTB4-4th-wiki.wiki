@@ -4,6 +4,7 @@
 - [[프론트엔드 위키|Frontend-Wiki]]
 - [[백엔드 위키|Backend-Wiki]]
 - [[클라우드 위키|Cloud-Wiki]]
+- [[Ai 위키 | Ai-wiki]]
 
 
 <details>
