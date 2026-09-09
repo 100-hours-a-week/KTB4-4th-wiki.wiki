@@ -143,11 +143,26 @@ Redis에서 세션 상태 로드
 | `GEAR` | 검색용 1개 이상인데 보유·선호가 2개 미만 |
 | `DEEPEN` | 확신 0.6 이상 항목 2개 미만 |
 | `WRAP` | 턴 상한 도달 · 종료 조건 충족(8턴 이후) · 이탈 신호 |
+| `CORRECT` | 확인 화면에서 정정을 요청해 재개된 세션의 첫 턴 |
 
 - 같은 목표가 반복되면 지시문을 시도 횟수마다 바꾼다. 같은 것을 다른 각도로 묻기 위해서다.
 - 세 번 물어도 항목이 나오지 않으면 그 목표를 중단하고 다음으로 넘어간다. 이 규칙이 없으면 같은 질문이 반복된다.
 - 선물·상품 질문은 목표에 두지 않는다. 사용자가 선물을 받기 위한 대화로 인식하면 응답이 왜곡된다. `wants`와 `unaffordable`은 대화 중 언급되면 수집만 한다.
 - 이탈은 발화 길이로 본다. 최근 3턴이 계속 짧아지고 마지막이 12자 미만이면 더 묻지 않고 마무리로 넘어간다.
+
+### 확인 화면에서 돌아온 대화
+
+`close` 이후 확인 화면(NU-04A)에서 사용자가 정정을 요청하면 같은 세션을 재개한다. 이 경로의 첫 턴 목표가 `CORRECT`다.
+
+| 항목 | 값 |
+|---|---|
+| 허용 횟수 | 세션당 1회 |
+| 턴 예산 | 기존 20턴과 별도로 배정한다. 상한값은 미확정 |
+| 지시문에 넣는 것 | 확인 화면에 표시된 키워드와 요약문 |
+
+`CORRECT`는 다른 목표와 입력이 다르다. 나머지 목표는 비어 있는 항목을 채우는 것이고, `CORRECT`는 이미 확정된 항목 중 무엇이 틀렸는지를 좁히는 것이다. 그래서 지시문에 현재 프로필의 표시 항목을 함께 넣는다.
+
+정정 대화를 마치면 `close`를 다시 호출한다. 별도의 재요청 엔드포인트를 두지 않는다.
 
 ### 모델이 내지 않는 것은 서버가 채운다
 
@@ -160,74 +175,110 @@ Redis에서 세션 상태 로드
 </details>
 
 <details>
-<summary><strong>3. 취향 추출과 리스트 생성 — 시퀀스 다이어그램과 설계 이유</strong></summary>
+<summary><strong>3. 프로필 확정과 리스트 생성 — 시퀀스 다이어그램과 설계 이유</strong></summary>
 
-### 취향 추출과 리스트 생성
+### 프로필 확정과 리스트 생성
 
-대화가 끝나면 세션 상태를 취향 프로필로 확정한다. 요약문과 `self`·`gift` 두 리스트를 한 번에 만든다. NU-04의 "분석 중" 화면이 이 구간을 기다린다.
+대화가 끝나면 처리가 두 구간으로 나뉜다. 앞 구간은 세션 상태를 취향 프로필로 확정하고 요약문과 표시 키워드를 만든다. 사용자가 확인 화면에서 결과를 승인하면 뒤 구간이 시작되어 `self`·`gift` 두 리스트를 만든다.
 
 ```mermaid
 sequenceDiagram
+    participant U as 사용자
     participant F as 프론트엔드
     participant S as Spring Backend
     participant A as AI Server
-    participant J as 추출 잡 큐
+    participant J as 리스트 생성 잡 큐
     participant L as LLM 및 임베딩
     participant D as 카탈로그 DB
 
     F->>S: 대화 종료
     S->>A: POST /v1/chat/sessions/{id}/close
-    A->>J: 잡 등록, 세션 원문 삭제
-    A-->>S: 202 jobId, pollAfterMs
+    A->>A: 프로필 확정 (서버 규칙)
+    A->>L: 요약문 생성
+    A->>A: 표시 키워드 선별 (서버 규칙)
+    A-->>S: 200 profile, summary, keywords
+    S-->>F: 확인 화면 표시 (NU-04A)
 
-    J->>L: 취향 프로필 확정 및 요약 생성
-    J->>D: 조건에 맞는 상품 조회
-    J->>J: self·gift 두 리스트 구성
+    alt 정정 요청
+        U->>F: 다릅니다
+        F->>S: 세션 재개
+        S->>A: POST /v1/chat/sessions/{id}/messages
+        Note over S,A: 목표 CORRECT로 정정 대화, 이후 close 재호출
+    else 확정
+        U->>F: 맞습니다
+        F->>S: 확정 전송
+        S->>S: 프로필·요약문·키워드 저장
+        S->>A: POST /v1/recommendations/jobs
+        A->>J: 잡 등록
+        A->>A: 세션 원문 삭제 (병렬)
+        A-->>S: 202 jobId, pollAfterMs
+        S-->>F: 메인 화면으로 이동
 
-    loop 완료까지 폴링
-        S->>A: GET /v1/extractions/{jobId}
-        alt 처리 중
-            A-->>S: 200 running, progress
-        else 완료
-            A-->>S: 200 succeeded, profile + lists
+        J->>L: 검색 문장 재작성 · 임베딩
+        J->>D: 벡터 검색 및 하드필터
+        J->>J: 스코어 · 다양성 선별
+        J->>L: 추천 이유 생성
+
+        loop 완료까지 폴링
+            S->>A: GET /v1/recommendations/jobs/{jobId}
+            alt 처리 중
+                A-->>S: 200 running, progress
+            else 완료
+                A-->>S: 200 succeeded, lists
+            end
         end
-    end
 
-    S->>S: 프로필과 두 리스트 저장
-    S-->>F: 분석 완료
+        S->>S: 두 리스트 저장
+        S-->>F: SSE로 리스트 전달
+    end
 ```
 
 ### 내부 처리 순서
 
+앞 구간은 `close` 요청 안에서 동기로 처리한다.
+
 ```text
 세션 상태를 프로필로 확정
-→ 요약문 생성 · self·gift 두 리스트 생성
-→ 프로필 + 요약 + 두 리스트 반환
+→ 요약문 생성
+→ 표시 키워드 선별
+→ 프로필 + 요약문 + 키워드 반환
 ```
 
-한 번의 잡 안에서 모델 호출과 상품 검색이 여러 번 이어진다. 그 안을 어떤 단계로 쪼개고 무엇으로 검색할지는 이 문서의 범위가 아니다. 계약이 정하는 것은 `close`로 시작해 `extractions`로 결과를 받는다는 것까지다.
+뒤 구간은 확정 요청으로 등록되는 잡이다.
+
+```text
+잡 등록 · 세션 원문 삭제 (병렬)
+→ 검색 문장 재작성 → 임베딩 → 벡터 검색 → 스코어 · 선별 → 이유 생성
+→ self·gift 두 리스트 반환
+```
+
+잡 안에서 모델 호출과 상품 검색이 여러 번 이어진다. 그 안을 어떤 단계로 쪼개고 무엇으로 검색할지는 이 문서의 범위가 아니다. 계약이 정하는 것은 확정 요청으로 시작해 잡 조회로 결과를 받는다는 것까지다.
 
 ### 설계 이유
 
-- 추출, 요약, 리스트 생성이 이어서 돈다. 지연이 길고 편차가 크다. 동기로 두면 타임아웃 값을 정할 수 없다. 잡 등록 후 폴링으로 나눈다.
-- 두 상품 리스트를 이 시점에 함께 만든다. 리스트는 프로필에만 의존한다. 누가 언제 보든 결과가 같다. 화면 진입마다 다시 계산할 이유가 없다.
-- 검색과 하드필터는 두 모드가 공유하고 스코어 함수와 이유 생성 프롬프트만 분기한다. 모드별로 엔드포인트를 나누지 않는다.
-- 세션 원문은 `close` 시점에 즉시 지운다. AI 서버는 대화 원문을 보관하지 않는다. (원문을 추천 고도화에 쓸 수 있으므로, 개인정보 처리방침 고지 후 저장할지는 미확정이다)
-- 잡 결과는 완료 후 10분간만 보관한다. 백엔드가 받아 저장하면 AI 서버에 남길 이유가 없다.
+- 구간을 나눈 이유는 사용자가 프로필을 확인하고 정정할 수 있어야 하기 때문이다. 검색과 이유 생성은 확정된 프로필로 돌아야 한다.
+- 앞 구간은 규칙 계산 두 번과 모델 호출 한 번이라 지연 편차가 작다. 동기 응답으로 처리하고 별도 로딩 화면을 두지 않는다. 요약문 생성이 실패하면 요약 없이 프로필과 키워드만 반환한다.
+- 검색 문장 재작성은 뒤 구간에 둔다. 정정 대화로 프로필이 바뀔 수 있으므로 확정 전에 쿼리를 만들면 버려진다.
+- 뒤 구간은 지연이 길고 편차가 크다. 동기로 두면 타임아웃 값을 정할 수 없어 잡 등록 후 폴링으로 나눈다.
+- 두 리스트를 한 잡에서 함께 만든다. 검색과 하드필터, 다양성 선별을 공유하므로 모드별로 나누면 임베딩과 벡터 검색이 중복된다.
+- 사용자는 확정 직후 메인 화면으로 이동한다. 리스트 생성을 기다리는 동안 대화 화면에 머무를 필요가 없다. 백엔드가 폴링으로 결과를 받아 프론트엔드에 SSE로 전달한다. AI Server는 프론트엔드와 직접 연결하지 않는다.
+- 세션 원문은 확정 시점에 삭제한다. 삭제는 잡과 병렬로 실행하며 리스트 생성이 삭제 완료를 기다리지 않는다.
+- 잡 결과는 완료 후 10분간만 보관한다. 백엔드가 받아 저장하면 AI Server에 남길 이유가 없다.
 - 요약문에는 `lifestyle`을 넣지 않는다. 친구가 읽는 글이다. `visibility`가 `friends`인 관심사, 선호, 기피만 쓴다.
 - 부분 실패를 전체 실패로 만들지 않는다. 추천 이유 생성이 실패해도 기본 문구로 대체하고 추천 자체는 반환한다.
 
 ### 사용자 대기가 발생하는 구간
 
-| 화면 | AI 서버 호출 |
-|---|---|
-| NU-04 대화 | `messages` (SSE 릴레이) |
-| NU-04 분석 중 | `close` → `extractions` 폴링 |
-| NU-03 메인 | 없음. 저장된 `self` 리스트 조회 |
-| NU-06 친구 상세 | 없음. 저장된 요약·칩·리스트 조회 |
-| NU-07 선물 추천 | 없음. 예산 조절바는 클라이언트 필터 |
+| 화면 | AI Server 호출 | 대기 |
+|---|---|---|
+| NU-04 대화 | `messages` (SSE 릴레이) | 있음 |
+| NU-04A 확인 | `close` (동기) | 있음. 화면 전환으로 덮인다 |
+| NU-03 메인, 리스트 준비 중 | 없음. 백엔드가 폴링하고 SSE로 전달 | 화면을 벗어나도 된다 |
+| NU-03 메인 | 없음. 저장된 `self` 리스트 조회 | 없음 |
+| NU-06 친구 상세 | 없음. 저장된 요약·키워드·리스트 조회 | 없음 |
+| NU-07 선물 추천 | 없음. 예산 조절바는 클라이언트 필터 | 없음 |
 
-대화와 분석을 빼면 사용자가 AI 서버를 기다리는 화면이 없다.
+대화를 빼면 사용자가 화면 앞에서 완료를 기다리는 구간이 없다.
 
 </details>
 
@@ -341,18 +392,19 @@ sequenceDiagram
 
 ### 기능 분류
 
-엔드포인트 9개는 6개 기능으로 묶인다. 번호는 위 프리뷰의 번호와 같다.
+엔드포인트 10개는 7개 기능으로 묶인다.
 
 | # | 기능 | 하는 일 | 엔드포인트 | 화면 | 사용자 대기 |
 |---|---|---|---|---|---|
 | 1 | AI 서버 상태 확인 | 프로세스와 필수 의존성이 살아 있는지 확인 | 1개 | 없음 (운영) | 없음 |
 | 2 | 취향 대화 | 대화로 취향을 수집하고 턴마다 세션 상태에 누적 | 3개 | NU-04 | 있음 (SSE 스트리밍) |
-| 3 | 취향 추출과 리스트 생성 | 대화를 프로필로 확정하고 두 리스트를 함께 생성 | 2개 | NU-04 | 있음 ("분석 중" 폴링) |
-| 4 | 추천 리스트 재생성 | 저장된 프로필로 한 모드의 리스트를 갱신 | 1개 | NU-03·06·07 | 없음 (백엔드 트리거) |
-| 5 | 피드백 수집 | 사용자 반응을 받아 백엔드가 반영할 변경을 반환 | 1개 | NU-08 | 없음 |
-| 6 | 카탈로그 운영 | 취향 노드 대비 수집이 필요한 구간 집계 | 1개 | 운영 | 없음 |
+| 3 | 프로필 확정 | 세션 상태를 프로필로 확정하고 요약문과 키워드를 생성 | 1개 | NU-04A | 있음 (동기 응답) |
+| 4 | 리스트 생성 | 확정된 프로필로 `self`·`gift` 두 리스트를 생성 | 2개 | NU-03 | 없음 (백엔드가 폴링) |
+| 5 | 추천 리스트 재생성 | 저장된 프로필로 한 모드의 리스트를 갱신 | 1개 | NU-03·06·07 | 없음 (백엔드 트리거) |
+| 6 | 피드백 수집 | 사용자 반응을 받아 백엔드가 반영할 변경을 반환 | 1개 | NU-08 | 없음 |
+| 7 | 카탈로그 운영 | 취향 노드 대비 수집이 필요한 구간 집계 | 1개 | 운영 | 없음 |
 
-사용자가 AI 서버를 기다리는 기능은 2와 3뿐이다. 4~6은 백엔드나 배치가 부르므로 응답 시간이 화면 체감에 직접 걸리지 않는다. 단계 2의 최적화 대상도 이 두 기능에 한정된다.
+사용자가 화면 앞에서 완료를 기다리는 기능은 2와 3이다. 기능 4는 사용자가 메인 화면으로 이동한 뒤에 돌고, 결과가 준비되면 백엔드가 SSE로 알린다. 5~7은 백엔드나 배치가 부르므로 응답 시간이 화면 체감에 직접 걸리지 않는다.
 
 ### 엔드포인트 목록
 
@@ -362,8 +414,9 @@ sequenceDiagram
 | POST | `/v1/chat/sessions` | 대화 세션 생성 |
 | POST | `/v1/chat/sessions/{session_id}/messages` | 대화 턴 전송 및 응답 스트리밍 |
 | DELETE | `/v1/chat/sessions/{session_id}` | 대화 세션 폐기 (응답중 사용자 이탈) |
-| POST | `/v1/chat/sessions/{session_id}/close` | 대화 종료 및 취향 추출 시작 |
-| GET | `/v1/extractions/{job_id}` | 취향 추출 상태 및 결과 조회 |
+| POST | `/v1/chat/sessions/{session_id}/close` | 대화 종료 및 프로필 확정 |
+| POST | `/v1/recommendations/jobs` | 프로필 확정 승인 및 리스트 생성 잡 등록 |
+| GET | `/v1/recommendations/jobs/{job_id}` | 리스트 생성 잡 상태 및 결과 조회 |
 | POST | `/v1/recommendations` | 추천 리스트 재생성 |
 | POST | `/v1/recommendations/{recommendation_id}/feedback` | 추천 피드백 수집 |
 | GET | `/v1/catalog/coverage` | 카탈로그 커버리지 조회 |
@@ -377,16 +430,18 @@ sequenceDiagram
 | 처리 방식 | API | 이유 |
 |---|---|---|
 | 동기 | `/health`<br>`POST /chat/sessions`<br>`DELETE /chat/sessions/{id}`<br>`/recommendations/{id}/feedback`<br>`/catalog/coverage` | 응답이 짧고 지연 편차가 작다 |
+| 동기 · 모델 호출 1회 | `POST /chat/sessions/{id}/close` | 규칙 계산 두 번과 요약문 생성 한 번이다. 타임아웃을 짧게 두고 요약문 실패는 부분 실패로 처리한다 |
 | 동기 · 무거움 | `POST /v1/recommendations` | 벡터 검색과 이유 생성이 들어가 수 초가 걸린다. 사용자 대기 경로가 아니라 유지한다 |
 | 스트리밍 (SSE) | `POST /chat/sessions/{id}/messages` | 응답이 길어 전체 생성을 기다리면 화면이 멈춘 것처럼 보인다 |
-| 비동기 (202 + 폴링) | `POST /chat/sessions/{id}/close`<br>`GET /v1/extractions/{jobId}` | 추출·요약·리스트 2벌이 이어서 돌아 지연 편차가 크다 |
+| 비동기 (202 + 폴링) | `POST /v1/recommendations/jobs`<br>`GET /v1/recommendations/jobs/{jobId}` | 검색과 이유 생성이 이어서 돌아 지연 편차가 크다 |
 
 ### 상태를 가지는 API
 
 | 구분 | API | 상태 |
 |---|---|---|
-| 상태 있음 | 기능 2·3 | Redis 세션 (유휴 30분, 최대 2시간), 추출 잡 (완료 후 10분) |
-| 상태 없음 | 기능 1·4·5·6 | 요청마다 독립. `sessionId`를 사용하지 않는다 |
+| 상태 있음 | 기능 2·3 | Redis 세션 (유휴 30분, 최대 2시간) |
+| 상태 있음 | 기능 4 | 리스트 생성 잡 (완료 후 10분) |
+| 상태 없음 | 기능 1·5·6·7 | 요청마다 독립. `sessionId`를 사용하지 않는다 |
 
 `NU-03`~`NU-12`는 서비스 화면 번호이고, 엔드포인트의 `/v1`은 API 계약 버전이다. 상세 설계 문서가 v3까지 개정되었지만 계약 자체는 아직 첫 버전이므로 `/v3` 경로를 새로 파지 않는다.
 
@@ -404,7 +459,7 @@ sequenceDiagram
 | 인증·인가 | 사용자 인증과 친구 관계 권한 검사는 Spring Backend가 담당한다. AI Server는 `Authorization: Bearer {SERVICE_TOKEN}`으로 백엔드만 인증하고, 요청 본문의 `userId`를 식별자로 신뢰한다. |
 | AI Server 책임 | 대화 진행, 취향 추출, 벡터 검색, 랭킹, 추천 이유 생성, 응답 검증과 정제를 담당한다. |
 | 데이터 소유 | AI Server는 사용자 데이터를 저장하지 않는다. 취향 프로필과 추천 리스트는 백엔드가 소유하고, AI Server는 요청마다 받아 계산하고 돌려준다. 상품 카탈로그만 예외다. 소유를 이렇게 나눈 근거는 [서비스 아키텍처 모듈화](서비스-아키텍처-모듈화)에서 다룬다. |
-| 휘발성 상태 | 대화 세션은 Redis에, 추출 잡 결과는 완료 후 10분만 보관한다. 세션 원문은 종료 시 즉시 삭제한다. |
+| 휘발성 상태 | 대화 세션은 Redis에, 리스트 생성 잡 결과는 완료 후 10분만 보관한다. 세션 원문은 프로필 확정 시점에 삭제하며, 확정 없이 세션 TTL이 만료되면 그때 삭제된다. |
 | 대화 맥락 | 대화는 `sessionId`로 구분한다. 추천과 피드백은 대화 맥락을 사용하지 않는 독립 요청이다. |
 | 모드 분기 | `self`와 `gift`는 검색·하드필터·다양성 선별을 공유하고, 스코어 함수와 이유 생성 프롬프트에서만 갈라진다. 엔드포인트를 나누지 않는다. |
 | 사전 계산 | 추천 리스트는 화면 진입 때 계산하지 않고 미리 만들어 백엔드가 저장한다. 리스트가 프로필 주인만의 함수이기 때문이다. |
@@ -477,6 +532,26 @@ sequenceDiagram
 | `timing` | "언젠가 사고 싶어" | 1.15 |
 
 `value`를 카테고리로 정규화하지 않는다. "캠핑장에서 핸드드립"을 "아웃도어 > 캠핑"으로 바꾸면, 캠핑을 실제로 하는 사람과 캠핑 영상만 보는 사람이 같은 값이 된다. 구체성이 떨어지면 추천 정확도가 떨어진다.
+
+### `ProfileKeywords` 객체
+
+확인 화면(NU-04A)과 친구 상세(NU-06)에 표시하는 대표 키워드다. 프로필 항목에서 서버 규칙으로 선별하며 모델을 호출하지 않는다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `taste` | array&lt;string&gt; | 지속적인 성향. 최대 3개 |
+| `interest` | array&lt;string&gt; | 현재 원하는 것. 최대 3개 |
+
+선별 규칙은 다음과 같다.
+
+| 구분 | 대상 `field` | 조건 |
+|---|---|---|
+| `taste` | `hobbies`, `preferences` | `visibility`가 `friends` 이상, 확신도 내림차순 최대 3개 |
+| `interest` | `interests`, `wants`, `unaffordable`, `consumables` | 같은 조건, 최대 3개 |
+
+- `lifestyle`은 넣지 않는다. 요약문에서 제외하는 규칙과 같은 이유다. 생활 맥락은 친구가 보는 화면에 드러나면 안 된다.
+- 3개 고정이 아니라 최대 3개다. 대화가 짧게 끝나면 조건을 만족하는 항목이 3개에 미치지 못할 수 있다. 개수를 채우려고 확신도가 낮은 항목을 올리지 않는다.
+- 키워드는 사용자에게 보이는 값이고, 검색에 쓰는 항목과 범위가 다르다. 검색은 `linkRole`이 `query`인 항목 전체를 쓰며 `visibility`와 무관하다.
 
 ### 추천 공통 응답
 
@@ -602,7 +677,7 @@ sequenceDiagram
 | `400` | `INVALID_REQUEST` | 스키마 위반, 필수 필드 누락 | false |
 | `401` | `UNAUTHORIZED` | 서비스 토큰 없음 또는 불일치 | false |
 | `404` | `SESSION_NOT_FOUND` | 세션 없음 또는 만료 | false |
-| `404` | `JOB_NOT_FOUND` | 추출 잡 ID 없음 또는 보관 기간 경과 | false |
+| `404` | `JOB_NOT_FOUND` | 리스트 생성 잡 ID 없음 또는 보관 기간 경과 | false |
 | `404` | `RECOMMENDATION_NOT_FOUND` | 피드백 대상 리스트 없음 | false |
 | `409` | `SESSION_CLOSED` | 이미 종료된 세션에 메시지 전송 | false |
 | `422` | `PROFILE_TOO_SPARSE` | 추천에 필요한 최소 신호 부족 | false |
@@ -612,7 +687,7 @@ sequenceDiagram
 | `502` | `EMBEDDING_UNAVAILABLE` | 임베딩 API 호출 실패 | true |
 | `503` | `CATALOG_UNAVAILABLE` | 카탈로그 DB 접근 실패 | true |
 
-`EXTRACTION_FAILED`는 HTTP 오류 코드가 아니다. 추출 잡의 결과 상태이므로 `GET /v1/extractions/{jobId}`의 `200` 응답 안에 `status: "failed"`와 함께 담긴다.
+`RECOMMENDATION_FAILED`는 HTTP 오류 코드가 아니다. 리스트 생성 잡의 결과 상태이므로 `GET /v1/recommendations/jobs/{jobId}`의 `200` 응답 안에 `status: "failed"`와 함께 담긴다.
 
 ### 모델 고유 실패 처리
 
@@ -620,7 +695,7 @@ sequenceDiagram
 
 | 상황 | 대응 |
 |---|---|
-| JSON 스키마 위반 | 최대 2회 재시도. 그래도 실패하면 `EXTRACTION_FAILED` |
+| JSON 스키마 위반 | 최대 2회 재시도. 그래도 실패하면 그 턴은 빈 델타로 넘어간다 |
 | 빈 응답 | 스키마 위반과 동일하게 처리 |
 | 응답 지연 | 타임아웃 20초, 재시도 1회 |
 | 턴 델타 파싱 실패 | 그 턴만 건너뛴다. 답변은 이미 전달됐고 같은 내용이 다음 턴에 다시 나온다 |
@@ -727,7 +802,8 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 | 최대 수명 | 2시간 |
 | 최대 턴 수 | 20턴 |
 | 유지하는 원문 | 20턴 전량 누적. 창을 잘라내지 않는다 |
-| 종료 후 원문 | 즉시 삭제 |
+| 정정 대화 | 세션당 1회. 별도 턴 예산을 사용한다 |
+| 원문 삭제 시점 | 프로필 확정 요청 시점. 확정 없이 TTL이 만료되면 그때 삭제 |
 
 #### 오류 응답
 
@@ -814,7 +890,11 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `evidence` | 발화에서 잘라낸 조각, 최대 40자 |
 | `intent`·`defer`·`urgency` | 문장 구조가 분명할 때만 채운다. `none`이면 서버가 `field` 기본값으로 메운다 |
 | `axes` | 사용자가 스스로 밝힌 판단 기준 |
-| `drop` | 사용자가 정정해 무효가 된 기존 항목 |
+| `drop` | 사용자가 정정해 무효가 된 기존 항목. `{ "value": ..., "field": ..., "action": "remove" 또는 "lower" }` 형태이며, `lower`는 항목을 남기고 확신도만 내린다 |
+
+`drop`의 `lower`는 정정 대화에서 주로 쓴다. 사용자가 "틀렸다"고 말한 것과 "그 정도는 아니다"라고 말한 것을 같게 처리하면 항목이 과하게 지워진다. 확신도 조정 폭은 피드백 수집의 `confidenceChange`와 같은 값을 쓴다.
+
+`drop`으로 처리된 항목은 `items` 상한 12개를 넘어 방출할 때 우선 대상이 된다. 사용자가 방금 아니라고 말한 항목보다 오래된 항목이 먼저 밀려나면 정정이 반영되지 않는다.
 
 한 턴에 `items` 3개를 넘기지 않는다. 델타는 서버가 병합·정정한 뒤 Redis에 반영하고 원본은 버린다. 추출 호출이 실패하면 그 턴은 빈 델타로 넘어가고 대화는 끊기지 않는다. 델타는 SSE에 실리지 않으므로 프론트엔드는 파싱 책임을 지지 않는다.
 
@@ -841,15 +921,75 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `204` | 본문 없음 | 삭제 완료 |
 | `404` | 공통 오류 응답, `code: SESSION_NOT_FOUND` | 세션 없음 또는 이미 만료 |
 
-### 5. 세션 종료 및 추출 시작
+### 5. 세션 종료 및 프로필 확정
 
-`POST /v1/chat/sessions/{sessionId}/close` · 기능 3 취향 추출과 리스트 생성
+`POST /v1/chat/sessions/{sessionId}/close` · 기능 3 프로필 확정
 
-대화를 종료하고 취향 추출·요약 생성·리스트 2벌 생성을 하나의 잡으로 등록한다. 이 시점에 세션 원문을 삭제한다.
+대화를 종료하고 세션 상태를 취향 프로필로 확정한다. 요약문과 표시 키워드를 함께 생성해 동기로 반환한다. 이 시점에 세션 원문을 삭제하지 않는다. 확인 화면에서 정정 대화로 돌아갈 수 있기 때문이다.
 
 #### 요청
 
 요청 본문이 없다.
+
+#### 성공 응답
+
+`200 OK`
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `profile` | TasteProfile | 확정된 취향 프로필 |
+| `summary` | string 또는 null | 친구에게 보이는 요약문. 생성에 실패하면 `null` |
+| `keywords` | ProfileKeywords | 확인 화면에 표시할 대표 키워드 |
+| `correctionAvailable` | boolean | 정정 대화를 아직 쓸 수 있는지 여부 |
+
+```json
+{
+  "profile": { "...": "TasteProfile" },
+  "summary": "캠핑을 다니면서 직접 커피를 내려 마시는 걸 즐깁니다. 가벼운 장비를 선호하고, 향이 강한 제품은 좋아하지 않습니다.",
+  "keywords": {
+    "taste": ["핸드드립", "가벼운 장비"],
+    "interest": ["캠핑", "티타늄 머그컵"]
+  },
+  "correctionAvailable": true
+}
+```
+
+요약문 생성이 실패해도 `200`을 반환하고 `summary`를 `null`로 둔다. 프로필과 키워드는 모델을 호출하지 않는 서버 규칙의 산출물이므로 함께 실패하지 않는다.
+
+`correctionAvailable`이 `false`이면 이미 정정 대화를 한 번 사용한 세션이다. 프론트엔드는 이 값으로 정정 버튼의 노출 여부를 정한다.
+
+#### 오류 응답
+
+| HTTP | `code` | 발생 조건 |
+|---|---|---|
+| `404` | `SESSION_NOT_FOUND` | 세션 없음 또는 만료 |
+| `409` | `SESSION_CLOSED` | 이미 확정 요청이 처리된 세션 |
+| `422` | `PROFILE_TOO_SPARSE` | 취향 항목이 최소 개수에 미달. 대화를 더 유도해야 함 |
+| `504` | `SUMMARY_TIMEOUT` | 요약문 생성이 타임아웃. 재시도 대상이 아니며 `200` + `summary: null`로 처리하는 것이 기본이다 |
+
+### 6. 프로필 확정 승인 및 리스트 생성 등록
+
+`POST /v1/recommendations/jobs` · 기능 4 리스트 생성
+
+사용자가 확인 화면에서 프로필을 승인하면 백엔드가 호출한다. `self`·`gift` 두 리스트 생성을 하나의 잡으로 등록하고, 같은 시점에 세션 원문 삭제를 병렬로 실행한다. 삭제 완료를 기다리지 않고 `202`를 반환한다.
+
+#### 요청 필드
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `userId` | string | 백엔드가 발급한 사용자 식별자 |
+| `sessionId` | string 또는 null | 확정 대상 세션. 원문 삭제에 사용한다. 이미 만료된 세션이면 `null` |
+| `profile` | TasteProfile | 사용자가 승인한 프로필 |
+| `feedbackSummary` | object 또는 null | 선택. 누적된 피드백 요약 |
+
+```json
+{
+  "userId": "u_10293",
+  "sessionId": "s_7a2b",
+  "profile": { "...": "TasteProfile" },
+  "feedbackSummary": null
+}
+```
 
 #### 성공 응답
 
@@ -860,25 +1000,26 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `jobId` | string | 결과 조회에 사용하는 잡 식별자 |
 | `status` | string | 등록 직후에는 `pending` |
 | `pollAfterMs` | integer | 다음 폴링까지 대기할 시간 |
-| `estimatedMs` | integer | 예상 총 소요 시간 |
+| `estimatedMs` | integer | 예상 총 소요 시간. 값은 측정 후 확정 |
 
 ```json
-{ "jobId": "j_9c4d", "status": "pending", "pollAfterMs": 1000, "estimatedMs": 6000 }
+{ "jobId": "j_9c4d", "status": "pending", "pollAfterMs": 1000, "estimatedMs": null }
 ```
+
+원문 삭제가 실패해도 잡 등록은 진행한다. 삭제 실패는 로그로 남기며, 세션 TTL이 최종 삭제를 보장한다.
 
 #### 오류 응답
 
 | HTTP | `code` | 발생 조건 |
 |---|---|---|
-| `404` | `SESSION_NOT_FOUND` | 세션 없음 또는 만료 |
-| `409` | `SESSION_CLOSED` | 이미 종료된 세션 |
-| `422` | `PROFILE_TOO_SPARSE` | 취향 항목이 최소 개수에 미달. 대화를 더 유도해야 함 |
+| `400` | `INVALID_REQUEST` | 프로필 스키마 위반 |
+| `422` | `PROFILE_TOO_SPARSE` | 검색용 항목이 최소 개수에 미달 |
 
-### 6. 추출 결과 조회
+### 6-1. 리스트 생성 결과 조회
 
-`GET /v1/extractions/{jobId}` · 기능 3 취향 추출과 리스트 생성
+`GET /v1/recommendations/jobs/{jobId}` · 기능 4 리스트 생성
 
-추출 잡의 진행 상태와 결과를 조회한다. 완료 응답에는 취향 프로필과 `self`·`gift` 두 리스트가 함께 담긴다. 결과는 완료 후 10분간 보관하고 지운다.
+잡의 진행 상태와 결과를 조회한다. 완료 응답에 `self`·`gift` 두 리스트가 함께 담긴다. 결과는 완료 후 10분간 보관하고 지운다.
 
 #### 요청
 
@@ -892,50 +1033,13 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 |---|---|
 | `pending` | `pollAfterMs` |
 | `running` | `progress`, `pollAfterMs` |
-| `succeeded` | `profile`, `lists` |
+| `succeeded` | `lists` |
 | `failed` | `error` |
 
 ```json
 {
   "jobId": "j_9c4d",
   "status": "succeeded",
-  "profile": {
-    "schemaVersion": "3.0",
-    "userId": "u_10293",
-    "summary": "캠핑을 다니면서 직접 커피를 내려 마시는 걸 즐깁니다. 가벼운 장비를 선호하고, 향이 강한 제품은 좋아하지 않습니다.",
-    "interests": [
-      {
-        "value": "캠핑",
-        "confidence": 0.91,
-        "linkRole": "query",
-        "visibility": "friends",
-        "intentType": "both",
-        "deferralSignal": false,
-        "evidence": "주말마다 캠핑 가요",
-        "taxonomyPath": ["아웃도어", "캠핑"],
-        "firstSeenAt": "2026-09-02T14:32:00Z",
-        "updatedAt": "2026-09-02T14:32:00Z"
-      }
-    ],
-    "unaffordable": [
-      {
-        "value": "티타늄 머그컵",
-        "confidence": 0.90,
-        "linkRole": "query",
-        "visibility": "friends",
-        "intentType": "want",
-        "deferralSignal": true,
-        "deferralReason": "justification",
-        "evidence": "나한테 그걸 사주긴 좀 그렇더라고요",
-        "taxonomyPath": ["아웃도어", "캠핑", "캠핑식기"],
-        "firstSeenAt": "2026-09-02T14:38:00Z",
-        "updatedAt": "2026-09-02T14:38:00Z"
-      }
-    ],
-    "hobbies": [], "preferences": [], "lifestyle": [], "wants": [],
-    "owned": [], "consumables": [], "dislikes": [], "constraints": [],
-    "axes": ["직접 손으로 하는 것 ↔ 자동으로 되는 것"]
-  },
   "lists": {
     "self": { "...": "추천 공통 응답 (mode: self)" },
     "gift": { "...": "추천 공통 응답 (mode: gift)" }
@@ -951,11 +1055,13 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 {
   "jobId": "j_9c4d",
   "status": "failed",
-  "error": { "code": "EXTRACTION_FAILED", "message": "취향 추출에 실패했습니다", "retryable": true }
+  "error": { "code": "RECOMMENDATION_FAILED", "message": "추천 리스트 생성에 실패했습니다", "retryable": true }
 }
 ```
 
-잡 자체의 실패는 HTTP 오류가 아니라 `200` 응답의 `status: "failed"`로 전달한다. 폴링 경로에서 조회 실패와 잡 실패를 구분하기 위해서다.
+잡 자체의 실패는 HTTP 오류가 아니라 `200` 응답의 `status: "failed"`로 전달한다. 폴링 경로에서 조회 실패와 잡 실패를 구분하기 위해서다. `retryable`이 참이면 백엔드가 같은 프로필로 `POST /v1/recommendations/jobs`를 다시 호출할 수 있다. 프로필은 이미 백엔드에 저장되어 있으므로 대화를 다시 하지 않아도 된다.
+
+프로필은 이 응답에 담기지 않는다. 확정 시점에 백엔드가 이미 저장했기 때문이다.
 
 #### 오류 응답
 
@@ -1128,17 +1234,24 @@ curl -N -X POST https://ai.needu.internal/v1/chat/sessions/s_7a2b/messages \
   -d '{"message":"주말마다 캠핑 가요"}'
 # → event: token / event: done
 
-# 3) 종료 및 추출 시작
+# 3) 종료 및 프로필 확정
 curl -X POST https://ai.needu.internal/v1/chat/sessions/s_7a2b/close \
   -H "Authorization: Bearer $SERVICE_TOKEN"
+# → 200 { "profile": {...}, "summary": "...", "keywords": {...}, "correctionAvailable": true }
+
+# 4) 사용자 승인 후 리스트 생성 등록
+curl -X POST https://ai.needu.internal/v1/recommendations/jobs \
+  -H "Authorization: Bearer $SERVICE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"userId":"u_10293","sessionId":"s_7a2b","profile":{...}}'
 # → 202 { "jobId": "j_9c4d", "status": "pending", "pollAfterMs": 1000 }
 
-# 4) 추출 결과 폴링
-curl https://ai.needu.internal/v1/extractions/j_9c4d \
+# 5) 리스트 생성 결과 폴링
+curl https://ai.needu.internal/v1/recommendations/jobs/j_9c4d \
   -H "Authorization: Bearer $SERVICE_TOKEN"
-# → 200 { "status": "succeeded", "profile": {...}, "lists": {...} }
+# → 200 { "status": "succeeded", "lists": {...} }
 
-# 5) 리스트 재생성
+# 6) 리스트 재생성
 curl -X POST https://ai.needu.internal/v1/recommendations \
   -H "Authorization: Bearer $SERVICE_TOKEN" \
   -H "Content-Type: application/json" \
@@ -1188,6 +1301,12 @@ curl -X POST https://ai.needu.internal/v1/recommendations/r_5f6g/feedback \
 | 카탈로그 초기 수집 규모와 신선도 주기 | 카탈로그 배치 설계 |
 | 최소 점수 컷 임계값 | 실측 데이터 확보 후 튜닝 |
 | `already_have`의 `confidence` 조정 폭 | 피드백 누적 후 |
+| 정정 대화 턴 예산 | 정정 대화 프롬프트 작성과 함께 |
+| `CORRECT` 목표의 지시문 구성 | 프롬프트 작성 단계 |
+| 확인 화면 이탈 시 처리 | 기획 협의. 프로필만 있고 리스트가 없는 상태를 자동 확정할지, 메인에서 확인을 유도할지 |
+| 확인 대기 중 세션 TTL 연장 여부 | 백엔드 협의. 유휴 30분이 지나면 정정 대화가 불가능해진다 |
+| 리스트 생성 실패 시 화면 처리 | 기획 협의 |
+| 두 구간의 `estimatedMs`와 `progress` 배분 | 단계별 소요 시간 측정 후 |
 
 ## 다음 단계로 넘기는 것
 
@@ -1197,7 +1316,7 @@ curl -X POST https://ai.needu.internal/v1/recommendations/r_5f6g/feedback \
 |---|---|---|
 | 모델 선정, 자체 GPU 서빙, 지연·처리량 최적화 | 지금은 상용 LLM API 전제다. 서빙 방식이 정해져야 잴 수 있다 | 2단계 |
 | AI 서버 내부의 모듈·배포 단위, 데이터 소유 근거 | 계약이 고정돼야 내부를 자유롭게 나눌 수 있다 | 3단계 |
-| 추출·리스트 생성 안쪽의 단계 구성 | 계약은 `close` → `extractions`까지만 본다 | 4단계 |
+| 리스트 생성 잡 안쪽의 단계 구성 | 계약은 확정 요청 → 잡 조회까지만 본다 | 4단계 |
 | 검색 문장 재작성, 임베딩, 벡터 검색, 카탈로그 수집 | 컨텍스트 보강 설계에 속한다 | 5단계 |
 | 인스턴스 수, 오토스케일링, 모니터링 | 배포 환경 설계에 속한다 | 7단계 |
 
