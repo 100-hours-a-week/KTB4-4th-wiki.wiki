@@ -1,4 +1,6 @@
-## 상황과 필요성
+<details>
+<summary><h2>상황과 필요성</h2></summary>
+
 
 Need U는 CI를 통해 Frontend와 Backend 코드가 정상적으로 Build되고, Backend Unit Test와 Docker Image Build까지 검증할 수 있다.
 
@@ -22,7 +24,12 @@ CI 이후에는 다음 과정이 필요하다.
 
 ---
 
-## 1. CD 적용 범위 및 방식
+
+</details>
+
+<details>
+<summary><h2>1. CD 적용 범위 및 방식</h2></summary>
+
 
 | 구분 | Continuous Delivery | Continuous Deployment |
 | --- | --- | --- |
@@ -31,7 +38,7 @@ CI 이후에는 다음 과정이 필요하다.
 | 운영 배포 | 사람의 실행 후 진행 | 자동 |
 | 핵심 가치 | 안정성, 통제 | 속도, 자동화 |
 
-## 선택: Continuous Delivery
+### 1.1 선택: Continuous Delivery
 
 Need U V1에서는 **Continuous Delivery** 방식을 사용한다.
 
@@ -51,7 +58,7 @@ Production
 
 main에 코드가 Merge되었다고 해서 운영 서버에 즉시 자동 배포하지 않는다.
 
-### 선택 이유
+#### 선택 이유
 
 - V1 예상 Peak Traffic은 약 `0.16 RPS`로 낮다.
 - 배포 횟수는 주 2회 정도로 예상하며, 사용자 활동이 적은 새벽 시간대를 기본 배포 시간으로 한다.
@@ -69,9 +76,14 @@ main Merge ≠ Production Deploy
 
 ---
 
-# 2. CD Trigger 정책
 
-## Trigger
+</details>
+
+<details>
+<summary><h2>2. CD Trigger 정책</h2></summary>
+
+
+### 2.1 Trigger
 
 각 Repository에서:
 
@@ -104,7 +116,7 @@ Frontend 배포
 
 순서를 사용한다.
 
-## main Push를 CD Trigger로 사용하지 않는 이유
+### 2.2 main Push를 CD Trigger로 사용하지 않는 이유
 
 Need U는 중단 배포를 사용한다.
 
@@ -112,7 +124,7 @@ main Merge마다 자동 배포하면 Merge 시점마다 Backend가 일시적으�
 
 따라서 코드 통합 시점과 운영 반영 시점을 분리한다.
 
-## 배포 전 확인 조건
+### 2.3 배포 전 확인 조건
 
 - 해당 Commit의 Main CI 성공
 - Backend Docker Image가 ECR에 존재
@@ -122,7 +134,7 @@ main Merge마다 자동 배포하면 Merge 시점마다 Backend가 일시적으�
 
 ---
 
-## Backend CD
+### 2.4 Backend CD Trigger 및 실행 예시
 
 ```yaml
 name: Backend Production CD
@@ -190,7 +202,7 @@ jobs:
             exit 1
           fi
 ```
-### Backend 배포 및 자동 Rollback
+#### Backend 배포 및 자동 Rollback
 
 ```mermaid
 flowchart LR
@@ -279,7 +291,7 @@ echo "Rollback failed - manual intervention required"
 
 exit 1
 ```
-### Graceful Shutdown
+#### Graceful Shutdown
 
 Need U에는 AI 요청처럼 응답이 오래 걸릴 수 있는 요청이 존재한다.
 
@@ -311,7 +323,7 @@ Backend 종료
 ```
 20s, 25s는 V1 초기값이며 실제 AI 요청시간 및 Shutdown 시간을 측정한 후 조정한다.
 
-## Frontend CD
+### 2.5 Frontend CD Trigger 및 실행 예시
 
 Frontend Artifact는 ECR에 다음처럼 저장된다.
 
@@ -332,7 +344,7 @@ Container 삭제
 Nginx Root 교체
 ```
 
-### Frontend workflow_dispatch
+#### Frontend workflow_dispatch
 
 ```yaml
 name: Frontend Production CD
@@ -384,7 +396,7 @@ jobs:
             --command-id "$COMMAND_ID" \
             --instance-id "${{ vars.EC2_INSTANCE_ID }}"
 ```
-### Frontend 배포 및 Rollback
+#### Frontend 배포 및 Rollback
 
 ```mermaid
 flowchart LR
@@ -462,7 +474,12 @@ exit 0
 
 ---
 
-## 3. 배포 Artifact 관리
+
+</details>
+
+<details>
+<summary><h2>3. 배포 Artifact 관리</h2></summary>
+
 
 Frontend와 Backend는 배포 형태가 다르므로 Artifact 관리 방식도 분리한다.
 
@@ -471,14 +488,14 @@ Frontend와 Backend는 배포 형태가 다르므로 Artifact 관리 방식도 �
 | Frontend | Vite `dist/` | GitHub Actions Artifact |
 | Backend | Docker Image | Amazon ECR |
 | Redis | 별도 Artifact 없음 | Docker Hub 공식 Redis Image 사용 |
-| PostgreSQL | 별도 Artifact 없음 | EC2 Host Process |
+| MySQL | 별도 Artifact 없음 | EC2 Host Process |
 
-Redis와 PostgreSQL은 Need U에서 직접 Build하는 Application Artifact가 아니므로 별도의 배포 Artifact를 생성하지 않는다.
+Redis와 MySQL은 Need U에서 직접 Build하는 Application Artifact가 아니므로 별도의 배포 Artifact를 생성하지 않는다.
 
 
 ---
 
-## Frontend Artifact
+### 3.1 Frontend Artifact
 
 Frontend는 Docker Container로 실행하지 않는다.
 
@@ -502,7 +519,7 @@ Frontend CI
 → CD 대기
 ```
 
-### GitHub Actions Artifact를 선택한 이유
+#### GitHub Actions Artifact를 선택한 이유
 
 | GitHub Actions Artifact | ECR |
 | --- | --- |
@@ -515,7 +532,7 @@ Frontend CI
 
 ---
 
-## Backend Artifact
+### 3.2 Backend Artifact
 
 Backend는 Docker Image 단위로 배포한다.
 
@@ -551,7 +568,12 @@ Build Once → Deploy
 
 ---
 
-## 4. Backend CD Pipeline
+
+</details>
+
+<details>
+<summary><h2>4. Backend CD Pipeline</h2></summary>
+
 
 GitHub Actions는 AWS OIDC를 통해 임시 AWS Credential을 발급받고, AWS Systems Manager Run Command를 이용해 EC2의 배포 Script를 실행한다.
 
@@ -571,7 +593,7 @@ deploy-backend.sh
 
 SSM은 **EC2에 배포 명령을 전달하기 위한 수단**으로 사용한다.
 
-## Backend CD Pipeline Diagram
+### 4.1 Backend CD Pipeline Diagram
 
 ```mermaid
 flowchart LR
@@ -597,7 +619,7 @@ flowchart LR
     P -->|실패| R["담당자 확인 필요"]
 ```
 
-## Backend 배포 흐름
+### 4.2 Backend 배포 흐름
 
 ```text
 수동 CD 실행
@@ -632,17 +654,22 @@ Backend 배포 시 다른 구성요소는 유지한다.
 ```text
 Backend       → 교체
 Redis         → 유지
-PostgreSQL    → 유지
+MySQL    → 유지
 Nginx         → 유지
 ```
 
-Redis를 함께 재시작하지 않아 Cache가 불필요하게 초기화되는 것을 방지하고, PostgreSQL과 Nginx도 Backend 배포 과정과 분리한다.
+Redis를 함께 재시작하지 않아 Cache가 불필요하게 초기화되는 것을 방지하고, MySQL과 Nginx도 Backend 배포 과정과 분리한다.
 
 ---
 
-## 5. Application Secret 관리
 
-## 선택: EC2 `.env`
+</details>
+
+<details>
+<summary><h2>5. Application Secret 관리</h2></summary>
+
+
+### 5.1 선택: EC2 `.env`
 
 Need U V1에서는 다음과 같은 Secret을 Docker Image나 Git Repository에 포함하지 않는다.
 
@@ -689,7 +716,7 @@ services:
       - .env
 ```
 
-## `.env`를 선택한 이유
+### 5.2 `.env`를 선택한 이유
 
 V1에서는 Secret 수가 적고 주기적인 Secret Rotation 요구사항도 없다.
 
@@ -712,11 +739,16 @@ IAM 권한 추가
 
 ---
 
-## 7. Frontend CD Pipeline
+
+</details>
+
+<details>
+<summary><h2>6. Frontend CD Pipeline</h2></summary>
+
 
 Frontend는 CI에서 생성한 `dist/` Artifact를 운영 EC2의 Nginx 정적 파일 경로에 반영한다.
 
-## Frontend CD Pipeline Diagram
+### 6.1 Frontend CD Pipeline Diagram
 
 ```mermaid
 flowchart LR
@@ -735,7 +767,7 @@ flowchart LR
     L --> M["Frontend Rollback 완료"]
 ```
 
-## Frontend 배포 흐름
+### 6.2 Frontend 배포 흐름
 
 ```text
 수동 CD 실행
@@ -764,9 +796,14 @@ Frontend는 파일 하나씩 덮어쓰기보다 Directory 단위로 교체한다
 
 ---
 
-## 8. 배포 전략 결정
 
-## 선택: Recreate 방식의 중단 배포
+</details>
+
+<details>
+<summary><h2>7. 배포 전략 결정</h2></summary>
+
+
+### 7.1 선택: Recreate 방식의 중단 배포
 
 ```text
 기존 Backend
@@ -780,7 +817,7 @@ Health Check
 정상 서비스
 ```
 
-## 무중단 배포와 비교
+### 7.2 무중단 배포와 비교
 
 | 항목 | Recreate | Blue-Green 등 무중단 |
 | --- | --- | --- |
@@ -793,21 +830,21 @@ Health Check
 | 운영 복잡도 | 낮음 | 높음 |
 | Need U V1 적합성 | **높음** | 낮음 |
 
-## 선택 이유
+### 7.3 선택 이유
 
-### 1. 예상 Traffic이 낮다
+#### 1. 예상 Traffic이 낮다
 
 Need U V1의 예상 Peak Traffic은 약 `0.16 RPS`다.
 
 초당 1건 이상의 요청이 지속적으로 발생하는 서비스가 아니므로 짧은 계획 Downtime의 영향이 제한적이라고 판단한다.
 
-### 2. 배포 빈도가 낮다
+#### 2. 배포 빈도가 낮다
 
 V1에서는 주 2회 정도, 사용자 활동이 적은 새벽 시간대에 계획된 배포를 진행한다.
 
 따라서 몇 초~수십 초 정도의 계획된 중단을 허용한다.
 
-### 3. 단일 EC2 환경이다
+#### 3. 단일 EC2 환경이다
 
 Need U V1은 `t3.medium` EC2 한 대에서 다음 구성요소를 함께 운영한다.
 
@@ -816,7 +853,7 @@ EC2
 ├─ Nginx
 ├─ Backend
 ├─ Redis
-└─ PostgreSQL
+└─ MySQL
 ```
 
 무중단 배포를 적용하려면 기존 Backend와 신규 Backend를 동시에 실행해야 한다.
@@ -825,13 +862,13 @@ EC2
 Backend v1
 Backend v2
 Redis
-PostgreSQL
+MySQL
 Nginx
 ```
 
 따라서 추가 Memory와 Port 관리가 필요하다.
 
-### 4. 무중단 배포의 복잡성 대비 이점이 작다
+#### 4. 무중단 배포의 복잡성 대비 이점이 작다
 
 Blue-Green 등의 무중단 배포를 위해서는 다음 구성이 추가된다.
 
@@ -851,9 +888,14 @@ Blue-Green 등의 무중단 배포를 위해서는 다음 구성이 추가된다
 
 ---
 
-## 9. 배포 검증 및 Rollback
 
-## 배포 성공 판단
+</details>
+
+<details>
+<summary><h2>8. 배포 검증 및 Rollback</h2></summary>
+
+
+### 8.1 배포 성공 판단
 
 Container가 단순히 `running` 상태인 것만으로 배포 성공으로 판단하지 않는다.
 
@@ -884,7 +926,7 @@ GET /actuator/health
 
 ---
 
-## Backend Rollback
+### 8.2 Backend Rollback
 
 신규 Backend의 Health Check가 실패하면 이전 Git SHA Image로 되돌린다.
 
@@ -904,7 +946,7 @@ ECR에 이전 Image를 유지하므로 Source Code를 다시 Build하지 않아�
 
 ---
 
-## Frontend Rollback
+### 8.3 Frontend Rollback
 
 신규 `dist/` 적용 전에 기존 Directory를 보관한다.
 
@@ -920,7 +962,7 @@ ECR에 이전 Image를 유지하므로 Source Code를 다시 Build하지 않아�
 
 ---
 
-## DB Rollback 한계
+### 8.4 DB Rollback 한계
 
 #### Backend 자동 Rollback
 
@@ -956,7 +998,7 @@ Health Check는 통과했지만 Smoke Test에서 문제가 발견되면 **직전
 
 > 배포와 Rollback 모두 동일한 검증 절차를 거치도록 하기 위해서다.
 
-### DB Rollback의 한계
+#### DB Rollback의 한계
 
 Backend Docker Image Rollback과 Database Schema Rollback은 별개의 문제다.
 
@@ -975,7 +1017,12 @@ Backend Docker Image Rollback과 Database Schema Rollback은 별개의 문제다
 
 ---
 
-## 10. Monitoring
+
+</details>
+
+<details>
+<summary><h2>9. Monitoring</h2></summary>
+
 
 배포 직후 CloudWatch를 통해 다음을 확인한다.
 
@@ -1000,7 +1047,12 @@ CloudWatch
 
 ---
 
-## 11. 배포 보안
+
+</details>
+
+<details>
+<summary><h2>10. 배포 보안</h2></summary>
+
 
 ```text
 GitHub Actions
@@ -1026,7 +1078,7 @@ EC2
 | Application Secret | EC2 `.env` |
 | `.env` Git 관리 | 금지 |
 
-## GitHub Actions → AWS
+### 10.1 GitHub Actions → AWS
 
 장기 AWS Access Key를 Repository에 저장하지 않고 GitHub Actions OIDC를 통해 임시 AWS Credential을 발급받는다.
 
@@ -1053,7 +1105,12 @@ Docker Image = Application Code
 
 ---
 
-## 12. 동시 배포 방지
+
+</details>
+
+<details>
+<summary><h2>11. 동시 배포 방지</h2></summary>
+
 
 EC2가 한 대이므로 두 Deployment가 동시에 실행되면 Container 상태가 충돌할 수 있다.
 
@@ -1077,7 +1134,12 @@ Production CD 실행 중
 
 ---
 
-## 13. 전체 CD Pipeline
+
+</details>
+
+<details>
+<summary><h2>12. 전체 CD Pipeline</h2></summary>
+
 
 Frontend와 Backend를 함께 배포하는 경우 Backend를 먼저 배포하고 Health Check가 성공한 이후 Frontend를 반영한다.
 
@@ -1115,9 +1177,14 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 
 ---
 
-## 14. CI / CD 경계
 
-### CI
+</details>
+
+<details>
+<summary><h2>13. CI / CD 경계</h2></summary>
+
+
+### 13.1 CI
 
 | 한계 | 내용 |
 | --- | --- |
@@ -1127,7 +1194,7 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | GitHub Actions 의존 | GitHub Actions 장애 시 CI 중단 |
 | Private Repo 비용 | 개발 규모 증가 시 Actions 사용량 증가 가능 |
 
-### CD
+### 13.2 CD
 
 | 한계 | 내용 |
 | --- | --- |
@@ -1138,7 +1205,7 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | Secret 수동 관리 | .env 변경 및 Rotation 자동화 없음 |
 | Frontend ECR 방식 | 정적 파일을 Image로 포장하는 우회적 방식 |
 
-### CI/CD 공통 한계
+### 13.3 CI/CD 공통 한계
 
 | 한계 | 내용 |
 | --- | --- |
@@ -1147,7 +1214,7 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | 외부 서비스 의존 | GitHub Actions, ECR, SSM 장애 시 Pipeline 진행 불가 |
 | 수동 Production 결정 | 담당자 부재 시 긴급 배포가 지연될 수 있음 |
 
-### 최종 CI/CD 경계
+### 13.4 최종 CI/CD 경계
 
 | 구분 | CI | CD |
 | --- | --- | --- |
@@ -1164,9 +1231,14 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 
 ---
 
-## 최종 흐름
 
-## Frontend
+</details>
+
+<details>
+<summary><h2>14. 최종 흐름</h2></summary>
+
+
+### 14.1 Frontend
 
 ```text
 main CI
@@ -1192,7 +1264,7 @@ main CI
 → 이전 dist 복구
 ```
 
-## Backend
+### 14.2 Backend
 
 ```text
 main CI
@@ -1220,3 +1292,7 @@ main CI
 → 이전 SHA Image 실행
 → Rollback Health Check
 ```
+
+</details>
+
+
