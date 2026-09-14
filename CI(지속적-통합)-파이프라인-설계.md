@@ -1,4 +1,6 @@
-## 상황과 필요성
+<details>
+<summary><h2>상황과 필요성</h2></summary>
+
 
 Need U는 AI 1명, 풀스택 3명, 클라우드 2명이 함께 개발하며 Frontend와 Backend를 병렬적으로 개발한다.
 
@@ -29,7 +31,12 @@ GitHub의 Branch Protection / Ruleset에서는 **Required Status Check가 성공
 
 ---
 
-## 1. CI 도구 선택
+
+</details>
+
+<details>
+<summary><h2>1. CI 도구 선택</h2></summary>
+
 
 ### 비교
 
@@ -82,7 +89,12 @@ CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, C
 
 ---
 
-## 2. Branch 및 CI Trigger 정책
+
+</details>
+
+<details>
+<summary><h2>2. Branch 및 CI Trigger 정책</h2></summary>
+
 
 Need U는 다음 Branch 구조를 사용한다.
 
@@ -104,7 +116,7 @@ Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 �
 로그인
 친구
 추천
-PostgreSQL
+MySQL
 Redis
 LLM 연동
 ```
@@ -183,7 +195,12 @@ hotfix → main
 
 ---
 
-## 3. Frontend CI
+
+</details>
+
+<details>
+<summary><h2>3. Frontend CI</h2></summary>
+
 
 Need U Frontend는 React + Vite 기반이며, V1에서는 PR 단계에서 Type Check, Lint / Format, Build를 수행하고, main 병합 이후에는 Playwright 기반 E2E Test를 추가로 수행한다.
 
@@ -392,7 +409,12 @@ COPY dist /dist
 
 ---
 
-## 4. Backend CI
+
+</details>
+
+<details>
+<summary><h2>4. Backend CI</h2></summary>
+
 
 Need U Backend는 Spring Boot 기반이며 Docker Image 단위로 배포한다.
 
@@ -432,7 +454,7 @@ Format / Static Check
 ```
 
 ### dev/hotfix → main
-Release 후보이므로 실제 PostgreSQL과 Redis를 이용한 Integration Test와 Docker Image Build까지 확인한다.
+Release 후보이므로 실제 MySQL과 Redis를 이용한 Integration Test와 Docker Image Build까지 확인한다.
 
 ```
 위 검사
@@ -441,7 +463,7 @@ Integration Test
 ↓
 Docker Image Build Check
 ```
-Integration Test를 `main` 관련 PR에만 추가하는 이유는 Need U Backend가 PostgreSQL과 Redis를 핵심 기능에서 사용하기 때문이다.
+Integration Test를 `main` 관련 PR에만 추가하는 이유는 Need U Backend가 MySQL과 Redis를 핵심 기능에서 사용하기 때문이다.
 
 Unit Test는 Mock 기반으로 검증하지만 Release 후보에서는 실제 DB/Redis와의 기본 연동도 한 번 더 검증한다.
 
@@ -507,14 +529,15 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      postgres:
-        image: postgres:16
+      mysql:
+        image: mysql:8.4
         env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: needu_test
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+          MYSQL_DATABASE: needu_test
         ports:
-          - 5432:5432
+          - 3306:3306
 
       redis:
         image: redis:7-alpine
@@ -592,7 +615,12 @@ integrationTest Task는 실제 Backend 프로젝트에 해당 Task가 구성되�
 
 ---
 
-## 5. AI CI
+
+</details>
+
+<details>
+<summary><h2>5. AI CI</h2></summary>
+
 
 V1에서는 별도의 AI Server를 운영하지 않는다.
 
@@ -650,7 +678,12 @@ AI는 별도 Docker Image나 Production Server가 없으므로 **독립적인 Pr
 
 ---
 
-## 6. Docker Image 관리
+
+</details>
+
+<details>
+<summary><h2>6. Docker Image 관리</h2></summary>
+
 
 ### Docker Registry 사용 이유
 
@@ -834,7 +867,12 @@ needu-backend:a82f3c1 재배포
 
 ---
 
-## 7. CI 보안
+
+</details>
+
+<details>
+<summary><h2>7. CI 보안</h2></summary>
+
 
 Backend CI가 ECR에 Docker Image를 Push하려면 GitHub Actions가 AWS Resource에 접근할 권한이 필요하다.
 
@@ -868,7 +906,12 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 
 ---
 
-## 8. 실패 처리 정책
+
+</details>
+
+<details>
+<summary><h2>8. 실패 처리 정책</h2></summary>
+
 
 
 | 실패 | 처리 |
@@ -913,7 +956,12 @@ CI 실패 결과는 다음을 통해 확인한다.
 
 ---
 
-## 9. 최종 CI 흐름
+
+</details>
+
+<details>
+<summary><h2>9. 최종 CI 흐름</h2></summary>
+
 
 ### Frontend
 
@@ -975,7 +1023,12 @@ Production CD 없음
 
 ---
 
-## V1 최종 기준
+
+</details>
+
+<details>
+<summary><h2>V1 최종 기준</h2></summary>
+
 
 Need U V1에서는 PR 단계에서 문제가 있는 코드가 기준 Branch에 병합되는 것을 차단하고, main에 실제로 통합된 최종 상태를 다시 검증한다.
 
@@ -986,3 +1039,6 @@ Backend는 PR 단계에서 Compile / Build, Unit Test, Format / Static Check, Do
 Frontend E2E Test 또는 Backend main CI가 실패한 경우 실제 운영 CD를 진행하지 않는다.
 
 실제 EC2 운영 배포는 CI와 분리된 CD Pipeline에서 수행한다.
+
+</details>
+
