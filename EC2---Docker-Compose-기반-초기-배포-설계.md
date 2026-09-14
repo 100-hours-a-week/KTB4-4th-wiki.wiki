@@ -307,25 +307,26 @@ V1에서는 LLM Scale-out보다 다음 기능을 우선한다.
 
 V1은 다음 구조로 시작한다.
 
-```
-Frontend
-S3 + CloudFront
-        │
-        ▼
-Application EC2
- ├─ Nginx
- ├─ Spring Boot
- └─ Redis
-        │
-        ▼
-      DB EC2
-        │
-       EBS
+```text
+사용자
+  │ HTTPS
+  ▼
+Nginx (EC2 Host)
+  ├─ /     → React/Vite `dist/`
+  └─ /api  → Spring Boot :8080
+                  │
+                  ├─ Redis :6379
+                  ├─ MySQL :3306
+                  └─ External LLM API
 
-Spring Boot
-        │
-        ▼
-External LLM API
+EC2 t3.medium 1대
+├─ Nginx (Host)
+├─ Frontend `dist/` (Host 정적 파일)
+├─ Docker Compose
+│  ├─ Spring Boot
+│  └─ Redis
+└─ MySQL (Host Process)
+   └─ 데이터 디렉터리 → EBS
 ```
 
 ### Backend
@@ -351,9 +352,9 @@ Need U에서 다음 데이터는 핵심 사용자 데이터이다.
 - 취향 태그
 - 추천 결과
 
-Application Container 재배포 시에도 데이터가 유지되어야 하므로 DB를 Application EC2와 분리하여 **별도 DB EC2 + EBS**에 저장한다.
+Application Container 재배포 시에도 데이터가 유지되어야 하므로 MySQL은 **Application EC2의 Host Process**로 실행하고, 데이터 디렉터리는 **별도 EBS에 마운트**한다. Backend·Redis의 Compose 재시작이나 이미지 교체와 DB 수명주기를 분리한다.
 
-V1에서는 RDS를 사용하지 않아 자동 Failover 등의 기능은 없지만, 초기 사용자 규모와 비용을 고려하여 해당 한계를 감수한다.
+V1에서는 RDS를 사용하지 않고 단일 EC2의 Host MySQL을 사용하므로 자동 Failover 등의 기능은 없다. 초기 사용자 규모와 비용을 고려하여 해당 한계를 감수한다.
 
 서비스 규모가 커지면 Managed DB 도입을 검토한다.
 
@@ -372,7 +373,7 @@ V1에서는 RDS를 사용하지 않아 자동 Failover 등의 기능은 없지�
 
 단순 캐시만 필요했다면 Memcached도 가능하지만, Need U는 Rate Limit과 임시 상태 관리까지 필요하기 때문에 Redis를 선택한다.
 
-V1에서는 ElastiCache를 사용하지 않고 Application EC2의 Docker Compose 내부에서 운영한다.
+V1에서는 ElastiCache를 사용하지 않고 Application EC2의 Docker Compose에서 Redis 공식 이미지를 실행한다.
 
 ### Nginx
 
@@ -424,7 +425,6 @@ Need U가 요구하는 주요 인프라는 다음과 같다.
 - HTTPS 443
 - 고정 Endpoint
 - 영속적인 DB Storage
-- 객체 저장소
 - 카카오 OAuth Callback
 
 GCP는 서울 리전 `asia-northeast3`, Azure는 `Korea Central`, AWS는 `ap-northeast-2`를 사용할 수 있다.
@@ -592,27 +592,17 @@ V1에서는 고가용성보다 **최소한의 AWS 서비스로 실제 사용자�
 
 사용하는 주요 인프라는 다음과 같다.
 
-- Application EC2
-- DB EC2
-- EBS
-- Public IPv4
-- S3
-- CloudFront
+- EC2 `t3.medium` 1대
+- MySQL 데이터용 EBS
+- Public IPv4(Elastic IP)
+- Route 53
+- Amazon ECR(Backend Image)
 
+Frontend는 Host Nginx에서 정적 파일을 제공하므로 S3와 CloudFront를 사용하지 않는다. MySQL도 별도 EC2로 분리하지 않는다.
 
-예상 비용은 다음과 같다.
+기존의 `Application EC2 + DB EC2 + S3 + CloudFront` 기준 비용 산정은 최종 V1 구조와 맞지 않으므로 사용하지 않는다. 최종 구조에서는 **EC2 1대 + EBS + Public IPv4 + Route 53 + ECR**을 기준으로 실제 비용을 산정한다.
 
-| 항목 | 구성 | 월 예상 비용 |
-| --- | --- | --- |
-| Application EC2 | 소형 Instance | 약 $19 |
-| DB EC2 | 소형 Instance | 약 $19 |
-| EBS gp3 | 총 약 40GB | 약 $4 |
-| Public IPv4 | App Server 1개 | 약 $3~4 |
-| S3 | Frontend 정적 배포 | 매우 낮음 |
-| CloudFront | V1 Traffic 수준 | 매우 낮음 |
-| **합계** |  | **약 $45~50** |
-
-실제 비용은 서울 리전, 데이터 전송량, CloudFront Traffic, Storage 사용량 등에 따라 달라질 수 있다.
+운영 이후에는 AWS Cost Explorer를 기준으로 실제 사용 비용을 다시 확인한다.
 
 ### 예산 사용 전략
 
@@ -690,10 +680,12 @@ EC2  t3.medium  (Paid Plan)     Security Group: 443 (+ 조건부 80, 22)
   │    ├─ /      → React/Vite 정적 파일
   │    └─ /api   → 127.0.0.1:8080
   │
-  └─ Docker Compose
-       ├─ Spring Boot     (ECR 이미지, 외부 LLM API 직접 호출)
-       ├─ Redis           (공식 이미지, 볼륨 없음)
-       └─ MySQL      (공식 이미지, 데이터 디렉토리 → EBS)
+  ├─ Docker Compose
+  │    ├─ Spring Boot     (ECR 이미지, 외부 LLM API 직접 호출)
+  │    └─ Redis           (공식 이미지, 볼륨 없음)
+  │
+  └─ MySQL (Host Process)
+       └─ 데이터 디렉터리 → EBS
 ```
 
 V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부 LLM API를 호출한다.
@@ -716,7 +708,7 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 | 진입점 | Host **Nginx :443**. FE 정적 파일 + `/api` 리버스 프록시. 동일 Origin |
 | 앱 | Spring Boot **Docker** (ECR, 태그 = Git SHA. `latest` 금지) |
 | 캐시 | Redis **Docker**, 볼륨 없음 (휘발 = 정상) |
-| DB | 데이터 디렉토리 **EBS 마운트** (컨테이너 ≠ 데이터) |
+| DB | **MySQL Host Process**. 데이터 디렉터리 **EBS 마운트** |
 | 시크릿 | 이미지에 굽지 않음. `.env` / GitHub Actions Secrets → 컨테이너 env |
 | 재시작 | Compose `restart: unless-stopped` (OOM·크래시 복구. 의도적 stop은 재기동하지 않음) |
 | 배포 | 주 2회, 새벽 04:00, 계획 중단. 롤백 = 이전 이미지 태그 |
@@ -736,7 +728,7 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 
 **Default VPC의 Public Subnet에 EC2 한 대를 두고, 외부에 필요한 Port만 Security Group으로 제한한다.**
 
-V1은 Frontend, Backend, Redis, DB를 한 EC2에 통합하므로 별도 DB EC2나 Private Subnet이 필요 없다. 사용자 요청을 받아야 하므로 Public IPv4(Elastic IP)를 부여한다. Public Subnet에 있다고 해서 EC2 안의 모든 서비스가 인터넷에 공개되는 것은 아니다. 외부는 Nginx **443**만 허용하고, Backend 8080 · Redis 6379 · DB 3306는 열지 않는다. 이들 사이 통신은 localhost / Docker Network다.
+V1은 Frontend, Backend, Redis, DB를 한 EC2에 통합하므로 별도 DB EC2나 Private Subnet이 필요 없다. 사용자 요청을 받아야 하므로 Public IPv4(Elastic IP)를 부여한다. Public Subnet에 있다고 해서 EC2 안의 모든 서비스가 인터넷에 공개되는 것은 아니다. 외부는 Nginx **443**만 허용하고, Backend 8080 · Redis 6379 · DB 3306는 열지 않는다. Nginx→Backend, Backend→Redis, Backend→MySQL 통신은 Host Network 기준 `localhost`를 사용한다.
 
 ### 비교
 
@@ -781,7 +773,6 @@ AWS Account
 │
 └─ AI Developer
     ├─ 지정 EC2
-    ├─ 지정 S3
     └─ CloudWatch Logs
 ```
 
@@ -1032,7 +1023,7 @@ Need U V1은 새벽에 계획 배포하고, 문제 시 이전 버전으로 돌�
 
 ### 왜 Compose인가
 
-한 EC2에서 Backend·Redis를 각각 `docker run`으로 올리면 네트워크·볼륨·env를 명령마다 관리한다. `compose.yml` 하나면 내부 네트워크, EBS 마운트, env, `restart`를 같이 적는다. 서버 재시작·배포 때 같은 구성으로 다시 뜬다.
+한 EC2에서 Backend·Redis를 각각 `docker run`으로 올리면 Network Mode, env, restart 정책 등을 명령마다 관리해야 한다. `compose.yml` 하나에 Backend·Redis의 `network_mode: host`, 환경변수, Health Check, Resource Limit, `restart` 정책을 선언해 서버 재시작·배포 때 같은 구성으로 다시 실행한다. MySQL의 EBS 마운트는 Compose가 아니라 Host에서 관리한다.
 
 DB는 Compose 밖의 Host 프로세스라 Compose가 관리하지 않는다. 데이터 디렉토리를 EBS에 마운트해서 컨테이너 재생성은 물론 Backend·Redis Compose 자체의 재시작과도 수명주기를 완전히 분리한다.
 
@@ -1339,14 +1330,14 @@ Redis는 반대로 볼륨을 두지 않는다.
 | | Docker Hub | ECR |
 | --- | --- | --- |
 | 무료로 되는 것 | Private repo **1개**, 저장·pull 제한 | 저장한 만큼(GB당). 계정 안 pull 제한 없음 |
-| Need U | 자체 이미지 1개(+ 예전에 가정한 AI 서버까지면 2개). 무료 1개로는 빠듯 | 그대로 됨 |
+| Need U | 자체 Backend 이미지 1개 | Backend Image 저장에 사용 |
 | 실제 비용 | 무료 1개로 부족하면 **Pro 구독** (고정비, 가격은 시점 확인) | 이미지 몇 GB면 **월 $0.5 안팎** |
 | CI | 6시간당 pull 한도에 걸리면 파이프라인 중단 — 흔한 장애 | 계정 안 pull 무제한 |
 | 계정 | Docker Hub 토큰 별도 | 이미 쓰는 **IAM** |
 
 비공개가 필요하면 **ECR이 더 싸다.** Docker Hub가 싸 보이는 조건은 “공개 무료”뿐이다.
 
-**Redis, MySQL 공식 이미지는 ECR에 복사하지 않는다.** 공개 이미지라 Docker Hub 무료 조건에 맞고, 저장 비용을 낼 이유가 없다. **우리가 만든 것만 ECR, 남이 만든 공개 이미지는 Docker Hub.**
+**Redis 공식 이미지는 ECR에 복사하지 않는다.** Redis는 Docker Hub의 공식 이미지를 사용한다. MySQL은 Docker Image가 아니라 EC2 Host Process로 설치·운영한다. **Need U가 직접 Build하는 Backend Image만 ECR에 저장한다.**
 
 태그에 `latest`를 쓰지 않는다. `latest`만 쓰면 지금 서버에 무엇이 있는지, 롤백 대상이 무엇인지 모른다. **Git 커밋 해시(또는 배포 순번)** 를 태그로 쓴다. “이전 이미지 태그로 되돌림”이 실제로 재현되려면 이 전제가 필요하다.
 
@@ -1376,7 +1367,7 @@ VPC, ALB, S3+CloudFront, 별도 DB EC2, 관리형 Redis는 전부 “더 좋은 
 
 - **EC2 자체 장애 = 전체 장애.** App, DB, Redis, Nginx가 한 대다. 하드웨어·AZ 장애면 Need U가 동시에 멈춘다. 분산하려면 로드밸런서·다중 AZ가 필요하고, Peak 0.16 RPS에서 낼 비용이 아니다. → **MAU/DAU가 늘어 단일 장애점에 동시에 걸리는 사용자 수가 커지는 시점**에 재검토.
 - **Compose는 호스트를 안 살려 준다.** 컨테이너 하나가 죽으면 `unless-stopped`로 그 컨테이너만 뜬다. EC2가 죽으면 새 인스턴스를 대신 띄워 주는 오케스트레이터가 없다. → **컨테이너를 여러 서버에 나눠야 하는 시점**에 ECS/Kubernetes를 본다.
-- **DB가 앱과 같은 EC2다.** Backend 재시작이 DB 컨테이너를 꼭 죽이진 않지만, **인스턴스 장애는 DB까지 같이 내린다.** RDS나 별도 EC2면 이 리스크는 줄지만 지금은 그 비용을 안 낸다. → **데이터 손실 타격이 커지면 우선순위 1번으로 분리.**
+- **DB가 앱과 같은 EC2다.** MySQL은 Host Process이므로 Backend Container 재배포와는 분리되어 있지만, **EC2 인스턴스 장애가 발생하면 Backend와 MySQL이 함께 영향을 받는다.** RDS나 별도 DB EC2로 분리하면 이 리스크는 줄지만 V1에서는 비용과 운영 복잡도를 우선한다. → **데이터 손실·가용성 요구가 커지면 우선순위 1번으로 분리.**
 - **Nginx 이중화가 없다.** 443 창구가 하나다. 이 프로세스가 죽으면 로그인부터 아웃링크까지 막힌다. → **동시 사용자가 이 진입점을 실제로 병목 만드는 시점**까지 감수.
 - **ECR 접근이 소수에게 몰려 있다.** 인원이 늘면 IAM 세분화, 이미지 서명/스캔이 필요해진다. V1은 생략. → **팀 확대·외부 협업 시점**에 재검토.
 
