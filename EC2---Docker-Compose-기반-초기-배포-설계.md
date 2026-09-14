@@ -644,7 +644,7 @@ EC2  t3.medium  (Paid Plan)     Security Group: 443 (+ 조건부 80, 22)
   └─ Docker Compose
        ├─ Spring Boot     (ECR 이미지, 외부 LLM API 직접 호출)
        ├─ Redis           (공식 이미지, 볼륨 없음)
-       └─ PostgreSQL      (공식 이미지, 데이터 디렉토리 → EBS)
+       └─ MySQL      (공식 이미지, 데이터 디렉토리 → EBS)
 ```
 
 V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부 LLM API를 호출한다.
@@ -667,7 +667,7 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 | 재시작 | Compose `restart: unless-stopped` (OOM·크래시 복구. 의도적 stop은 재기동하지 않음) |
 | 배포 | 주 2회, 새벽 04:00, 계획 중단. 롤백 = 이전 이미지 태그 |
 | IAM | Root는 긴급 전용. Cloud Admin / AI Developer 최소 권한 분리 |
-| 공개 포트 | **443** (필요 시 80 redirect, 관리자 IP의 22). **8080 / 6379 / 5432 비공개** |
+| 공개 포트 | **443** (필요 시 80 redirect, 관리자 IP의 22). **8080 / 6379 / 3306 비공개** |
 
 ---
 
@@ -677,7 +677,7 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 
 **Default VPC의 Public Subnet에 EC2 한 대를 두고, 외부에 필요한 Port만 Security Group으로 제한한다.**
 
-V1은 Frontend, Backend, Redis, DB를 한 EC2에 통합하므로 별도 DB EC2나 Private Subnet이 필요 없다. 사용자 요청을 받아야 하므로 Public IPv4(Elastic IP)를 부여한다. Public Subnet에 있다고 해서 EC2 안의 모든 서비스가 인터넷에 공개되는 것은 아니다. 외부는 Nginx **443**만 허용하고, Backend 8080 · Redis 6379 · DB 5432는 열지 않는다. 이들 사이 통신은 localhost / Docker Network다.
+V1은 Frontend, Backend, Redis, DB를 한 EC2에 통합하므로 별도 DB EC2나 Private Subnet이 필요 없다. 사용자 요청을 받아야 하므로 Public IPv4(Elastic IP)를 부여한다. Public Subnet에 있다고 해서 EC2 안의 모든 서비스가 인터넷에 공개되는 것은 아니다. 외부는 Nginx **443**만 허용하고, Backend 8080 · Redis 6379 · DB 3306는 열지 않는다. 이들 사이 통신은 localhost / Docker Network다.
 
 ### 비교
 
@@ -854,7 +854,7 @@ Need U에는 짧게만 살아 있으면 되는 상태가 많다. AI 대화 진�
 
 전부 DB에 넣으면 불필요한 읽기·쓰기와 정리 작업이 는다. Redis는 빠르게 넣고 TTL로 만료시킨다. 대화 중 이탈·새로고침용 임시 세션, 사용자별 AI 호출 제한에도 맞다.
 
-**볼륨은 두지 않는다.** Redis에게 휘발은 정상이다. 재시작되며 캐시가 비면 다시 채운다. 영구 데이터(사용자·친구·취향)는 Postgres에만 둔다.
+**볼륨은 두지 않는다.** Redis에게 휘발은 정상이다. 재시작되며 캐시가 비면 다시 채운다. 영구 데이터(사용자·친구·취향)는 MySQL에만 둔다.
 
 ### Nginx를 쓰는 이유
 
@@ -863,7 +863,7 @@ Need U에는 짧게만 살아 있으면 되는 상태가 많다. AI 대화 진�
 - `needu.com` → React/Vite 정적 파일
 - `/api` → Spring Boot
 - HTTPS·인증서를 한곳에서 처리
-- 8080 / 6379 / 5432를 외부에 안 연다
+- 8080 / 6379 / 3306를 외부에 안 연다
 - FE와 API의 외부 창구를 하나로 통일
 
 사용자는 `Nginx :443`까지만 본다.
@@ -884,7 +884,7 @@ Security Group은 EC2 ENI를 드나드는 트래픽만 본다. **같은 EC2 안*
 | 80 | TCP | `0.0.0.0/0` | 조건부 | HTTP → HTTPS Redirect를 쓸 때만 |
 | 22 | TCP | - | **미사용** | SSH 자체를 안 씀. 접속은 SSM Session Manager로만 — IAM 권한 기반이라 인바운드 포트가 필요 없음(퍼블릭 서브넷+IGW라 SSM 아웃바운드 통신은 이미 됨) |
 
-**8080 / 6379 / 5432는 표에 넣지 않는다. 넣지 않는 것이 곧 외부 차단이다.**
+**8080 / 6379 / 3306는 표에 넣지 않는다. 넣지 않는 것이 곧 외부 차단이다.**
 
 - **443** — `https://needu.com/`과 `https://needu.com/api/`가 모두 여기로 들어온다. Need U 사용자 누구나 와야 하므로 Source는 인터넷 전체.
 - **80** — `http://` 실수 접속을 301/308로 돌릴 때만. HTTPS만 받을 거면 안 연다.
@@ -892,7 +892,7 @@ Security Group은 EC2 ENI를 드나드는 트래픽만 본다. **같은 EC2 안*
 - **FE 전용 포트 없음** — 정적 파일이라 앱 프로세스가 없다. Nginx `root`가 `/`를 직접 응답한다.
 - **8080 비공개** — TLS·리다이렉트·프록시·진입점 통일은 Nginx 몫. 내부는 `127.0.0.1:8080`.
 - **6379 비공개** — 세션·Rate Limit·캐시·AI 임시 상태. 사용자에게 Redis를 열 이유 없음. 노출 시 인증 실수·취약점이 내부 데이터로 직행한다.
-- **5432 비공개** — Backend만 보면 된다.
+- **3306 비공개** — Backend만 보면 된다.
 
 ### 왜 SSH 대신 SSM인가
 
@@ -973,7 +973,7 @@ V1은 EC2 한 대에 전부 몰려 있어서 Bridge가 주는 이점(네트워�
 | Spring Boot (Backend) | O | `network_mode: host`, `mem_limit: 1536m`, `restart: unless-stopped`, `.env` 주입 |
 | Redis | O | `network_mode: host`, `mem_limit: 256m`, 볼륨 없음, `restart: unless-stopped` |
 | Nginx | X | Host에 직접 설치. 443 진입점은 Backend 배포/Compose 재시작과 무관하게 항상 떠 있어야 함 |
-| DB (Postgres) | X | Host 프로세스. 데이터가 컨테이너·Compose 수명주기에 묶이면 안 됨(EBS 마운트로 완전 분리) |
+| DB (MySQL) | X | Host 프로세스. 데이터가 컨테이너·Compose 수명주기에 묶이면 안 됨(EBS 마운트로 완전 분리) |
 | Frontend | X | 컨테이너도 Compose도 아님. 빌드 산출물(`dist`)을 Nginx `root`에 갈아끼움 |
 
 **즉 `compose.yml` 하나의 관리 범위는 "재배포마다 갈아끼워도 되는 두 개(Backend, Redis)"로 한정된다.** Nginx·DB·Frontend가 Compose 밖에 있는 이유는 전부 같다 — Backend 재시작·재배포가 이 셋(HTTPS 진입점, 영구 데이터, 정적 파일)에 영향을 주면 안 되기 때문이다. `docker compose up -d --no-deps backend`로 Backend만 교체할 때, 이 표의 X 항목은 전부 그 명령의 영향 범위 밖에 있다는 뜻이기도 하다.
@@ -1002,8 +1002,8 @@ services:
       # Spring Boot 운영 Profile
       SPRING_PROFILES_ACTIVE: prod
 
-      # PostgreSQL은 EC2 Host에서 실행되므로 localhost로 접근한다.
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/${DB_NAME}
+      # MySQL은 EC2 Host에서 실행되므로 localhost로 접근한다.
+      SPRING_DATASOURCE_URL: jdbc:mysql://localhost:3306/${DB_NAME}
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
 
@@ -1091,7 +1091,7 @@ services:
 
 #### Memory Limit — `1536m`
 
-Need U는 `t3.medium(4GiB)` 한 대에서 Backend, Redis, PostgreSQL, Nginx, OS를 함께 운영한다.
+Need U는 `t3.medium(4GiB)` 한 대에서 Backend, Redis, MySQL, Nginx, OS를 함께 운영한다.
 
 Docker Container는 Memory Limit이 없으면 Host Memory를 과도하게 사용할 수 있으므로 Backend에 상한을 둔다.
 [Docker Resource Constraints](https://docs.docker.com/engine/containers/resource_constraints/)
@@ -1105,18 +1105,18 @@ Redis - 최대 256MB
 Container 최대 합계 = 1792MB
 
 나머지 약 2304MB
-→ PostgreSQL
+→ MySQL
 → OS / Docker / Nginx
 → File Cache
 ```
 
 `1536MB`는 공식 권장값이 아니라 **Need U V1의 초기 Resource Budget**이다.
 
-Backend와 Redis가 전체 Memory의 절반 이하만 사용하도록 제한하고, PostgreSQL과 OS가 사용할 Headroom을 남긴다.
+Backend와 Redis가 전체 Memory의 절반 이하만 사용하도록 제한하고, MySQL과 OS가 사용할 Headroom을 남긴다.
 
-PostgreSQL은 `shared_buffers`, `work_mem` 및 OS Cache를 함께 사용하므로 Host Memory 여유가 필요하다.
+MySQL은 `InnoDB Buffer Pool`, Connection Buffer 및 OS Cache를 함께 사용하므로 Host Memory 여유가 필요하다.
 
-[PostgreSQL Resource Consumption](https://www.postgresql.org/docs/current/runtime-config-resource.html)
+[MySQL InnoDB Buffer Pool](https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool.html)
 
 운영 이후 실제 Memory 사용량을 확인해 조정한다.
 
@@ -1212,13 +1212,13 @@ Internet :443
 → Nginx (Host)
 → localhost:8080 Spring (host 모드라 컨테이너가 곧 호스트 포트)
 ├─ localhost:6379 Redis 세션·OAuth
-└─ localhost:5432 Host Postgres
+└─ localhost:3306 Host MySQL
 ```
 
 - 전부 `localhost`인 이유: host 모드에서는 컨테이너가 호스트와 네트워크를 공유한다. `redis:6379` 같은 서비스명 DNS나 `host.docker.internal`(Docker Desktop 전용, EC2 Linux 기본 미지원) 둘 다 필요 없고, 셋 다 `localhost`로 붙는다.
 - Nginx는 Host라 `api` 이름을 모른다. Compose에 넣으면 443이 앱과 같이 내려간다.
 - 재배포(SHA 태그 교체)마다 컨테이너가 다시 뜨더라도 `localhost` 주소 자체는 안 바뀌므로, bridge 모드에서 걱정했던 "컨테이너 IP가 배포마다 깨지는" 문제가 발생하지 않는다.
-- 보안그룹에서 6379·5432·8080은 인바운드 차단(443만 허용). host 모드는 포트 게시(`ports:`) 개념이 없고 이미 호스트에 열려 있는 상태라, 외부 노출 차단은 SG가 유일한 방어선이다.
+- 보안그룹에서 6379·3306·8080은 인바운드 차단(443만 허용). host 모드는 포트 게시(`ports:`) 개념이 없고 이미 호스트에 열려 있는 상태라, 외부 노출 차단은 SG가 유일한 방어선이다.
 
 ### 데이터가 컨테이너 재생성에도 안 사라지게
 
@@ -1252,7 +1252,7 @@ Redis는 반대로 볼륨을 두지 않는다.
 
 비공개가 필요하면 **ECR이 더 싸다.** Docker Hub가 싸 보이는 조건은 “공개 무료”뿐이다.
 
-**Redis, Postgres 공식 이미지는 ECR에 복사하지 않는다.** 공개 이미지라 Docker Hub 무료 조건에 맞고, 저장 비용을 낼 이유가 없다. **우리가 만든 것만 ECR, 남이 만든 공개 이미지는 Docker Hub.**
+**Redis, MySQL 공식 이미지는 ECR에 복사하지 않는다.** 공개 이미지라 Docker Hub 무료 조건에 맞고, 저장 비용을 낼 이유가 없다. **우리가 만든 것만 ECR, 남이 만든 공개 이미지는 Docker Hub.**
 
 태그에 `latest`를 쓰지 않는다. `latest`만 쓰면 지금 서버에 무엇이 있는지, 롤백 대상이 무엇인지 모른다. **Git 커밋 해시(또는 배포 순번)** 를 태그로 쓴다. “이전 이미지 태그로 되돌림”이 실제로 재현되려면 이 전제가 필요하다.
 
