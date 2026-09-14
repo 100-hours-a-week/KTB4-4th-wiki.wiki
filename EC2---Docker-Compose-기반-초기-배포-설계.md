@@ -1347,32 +1347,374 @@ Redis는 반대로 볼륨을 두지 않는다.
 </details>
 
 <details>
-<summary><h2>정리</h2></summary>
+<summary><h2>V1 인프라 선택 배경 및 최종 판단</h2></summary>
 
+Need U V1의 인프라는 **카카오 로그인부터 AI 대화, 선물 추천, 외부 상품 페이지 이동까지의 핵심 사용자 흐름을 안정적으로 제공하면서 초기 운영 비용과 관리 복잡도를 최소화하는 것**을 기준으로 설계한다.
 
-이 모양은 “카카오 로그인부터 선물 아웃링크까지 안 끊기게, 관리 포인트 최소, 돈 최소”를 계속 들이대며 **빼도 되는 것을 뺀 결과**다.
+VPC 분리, ALB, S3 + CloudFront, 별도 DB EC2, RDS, ElastiCache와 같은 구성은 가용성이나 확장성 측면에서는 장점이 있다. 그러나 V1은 예상 MAU 약 1,000명, DAU 약 80~140명, 일반 Peak Traffic 약 `0.16 RPS` 수준으로 가정하고 있다.
 
-VPC, ALB, S3+CloudFront, 별도 DB EC2, 관리형 Redis는 전부 “더 좋은 것”이지만 지금 서비스·규모·예산에 안 맞아 뺐다. 실제 운영 데이터(WAU/DAU, 배포 빈도, 장애 빈도)가 쌓이면 이 목록 중 다시 넣을 항목이 생긴다. 그건 V2에서 판단한다.
+이 규모에서 처음부터 모든 Managed Service와 이중화 구성을 도입하면 실제 Traffic에 비해 관리 대상과 비용이 불필요하게 증가한다. 따라서 V1에서는 **현재 규모에서 필요한 구성만 적용하고, 실제 운영 데이터를 확보한 뒤 필요한 부분부터 단계적으로 확장하는 방식**을 선택한다.
 
----
+### V1 최종 구조
 
+```text
+사용자
+  │ HTTPS
+  ▼
+Route 53
+  │
+  ▼
+Elastic IP
+  │
+  ▼
+EC2 t3.medium
+├─ Nginx (Host)
+│  ├─ /      → React/Vite dist
+│  └─ /api   → localhost:8080
+│
+├─ Docker Compose
+│  ├─ Spring Boot
+│  └─ Redis
+│
+└─ MySQL (Host Process)
+   └─ Data Directory → EBS
+```
+
+Frontend는 Docker Container로 실행하지 않고 React/Vite의 `dist/`를 Host Nginx에서 제공한다.
+
+Backend와 Redis는 Docker Compose로 관리한다. Backend Image는 CI에서 Build한 뒤 Amazon ECR에 Git Commit SHA Tag로 저장하고, Redis는 Docker Hub의 공식 Image를 사용한다.
+
+MySQL은 Docker Compose에 포함하지 않고 EC2 Host Process로 실행한다. 데이터 디렉터리는 EBS에 마운트하여 Backend와 Redis의 Container 재배포 주기와 Database의 수명주기를 분리한다.
+
+### V1에서 적용하지 않는 구성
+
+| 구성 | V1 미적용 이유 | 향후 검토 시점 |
+| --- | --- | --- |
+| Custom VPC / Private Subnet | 단일 EC2 구조에서 추가 Network 관리 복잡도 대비 효과가 작음 | Server 또는 DB 분리 시 |
+| ALB | Application Server가 1대이므로 Traffic 분산 대상이 없음 | Backend Scale-out 시 |
+| S3 + CloudFront | Frontend 규모가 작고 Host Nginx에서 정적 파일 제공 가능 | 정적 Traffic 및 글로벌 배포 요구 증가 시 |
+| 별도 DB EC2 | 초기 Traffic 대비 Instance와 운영 대상 증가 | DB Resource 경쟁 또는 가용성 요구 증가 시 |
+| RDS | Managed DB의 비용보다 초기 단순 구조를 우선 | DB 안정성, Backup, Failover 요구 증가 시 |
+| ElastiCache | Redis 사용량이 작고 단일 Container로 충분 | Redis 부하 및 중요도 증가 시 |
+| ECS / Kubernetes | 단일 EC2에서 Container Orchestration의 이점이 작음 | 여러 Host에 Workload를 분산할 때 |
+| Blue-Green / Rolling | 낮은 Traffic에서 무중단 배포 복잡도 대비 효과가 작음 | 배포 Downtime 영향 증가 시 |
+
+즉 V1의 목표는 처음부터 장기 확장 구조를 완성하는 것이 아니라, **현재 예상 사용자와 Traffic을 안정적으로 처리하면서 실제 운영 데이터를 확보할 수 있는 환경을 만드는 것**이다.
+
+출시 이후에는 예상치가 아니라 실제 `MAU / WAU / DAU`, Peak RPS, CPU·Memory·Disk I/O 사용량, 장애 발생 빈도, 배포 빈도를 기준으로 V2 인프라 확장 여부를 결정한다.
 
 </details>
 
 <details>
-<summary><h2>현재 구조의 한계</h2></summary>
+<summary><h2>현재 구조의 한계 및 V2 확장 기준</h2></summary>
 
+현재 구조는 V1 규모에서 운영 비용과 복잡도를 낮출 수 있다는 장점이 있지만, **단일 EC2에 주요 구성요소가 집중되어 있다는 한계**를 가지고 시작한다.
 
-지금 구조(EC2 1대, Compose, 자체 Nginx/DB)는 지금 규모엔 맞지만, 아래 지점에서 한계를 안고 시작한다.
+따라서 단순히 “현재 구조로 충분하다”라고 보는 것이 아니라, 어떤 위험을 감수하고 있는지와 어떤 조건에서 구조를 변경할 것인지를 함께 정의한다.
 
-- **EC2 자체 장애 = 전체 장애.** App, DB, Redis, Nginx가 한 대다. 하드웨어·AZ 장애면 Need U가 동시에 멈춘다. 분산하려면 로드밸런서·다중 AZ가 필요하고, Peak 0.16 RPS에서 낼 비용이 아니다. → **MAU/DAU가 늘어 단일 장애점에 동시에 걸리는 사용자 수가 커지는 시점**에 재검토.
-- **Compose는 호스트를 안 살려 준다.** 컨테이너 하나가 죽으면 `unless-stopped`로 그 컨테이너만 뜬다. EC2가 죽으면 새 인스턴스를 대신 띄워 주는 오케스트레이터가 없다. → **컨테이너를 여러 서버에 나눠야 하는 시점**에 ECS/Kubernetes를 본다.
-- **DB가 앱과 같은 EC2다.** MySQL은 Host Process이므로 Backend Container 재배포와는 분리되어 있지만, **EC2 인스턴스 장애가 발생하면 Backend와 MySQL이 함께 영향을 받는다.** RDS나 별도 DB EC2로 분리하면 이 리스크는 줄지만 V1에서는 비용과 운영 복잡도를 우선한다. → **데이터 손실·가용성 요구가 커지면 우선순위 1번으로 분리.**
-- **Nginx 이중화가 없다.** 443 창구가 하나다. 이 프로세스가 죽으면 로그인부터 아웃링크까지 막힌다. → **동시 사용자가 이 진입점을 실제로 병목 만드는 시점**까지 감수.
-- **ECR 접근이 소수에게 몰려 있다.** 인원이 늘면 IAM 세분화, 이미지 서명/스캔이 필요해진다. V1은 생략. → **팀 확대·외부 협업 시점**에 재검토.
+### 1. 단일 EC2가 전체 서비스의 SPOF이다
+
+현재 Frontend, Backend, Redis, MySQL, Nginx가 하나의 EC2에서 동작한다.
+
+```text
+EC2 장애
+↓
+Nginx 중단
+Backend 중단
+Redis 중단
+MySQL 접근 불가
+↓
+전체 서비스 장애
+```
+
+Container 하나의 장애는 Docker Restart Policy로 일부 대응할 수 있지만, EC2 Instance 또는 해당 Availability Zone 자체에 장애가 발생하면 서비스 전체가 영향을 받는다.
+
+V1에서는 낮은 Traffic과 초기 운영 비용을 고려하여 이 위험을 감수한다.
+
+**V2 재검토 기준**
+
+- MAU / DAU 증가로 장애 시 영향을 받는 사용자 수가 커진 경우
+- 실제 EC2 장애 또는 장시간 서비스 중단이 발생한 경우
+- 서비스 가용성 목표를 별도로 관리해야 하는 경우
+
+이 시점에는 **Application Server 다중화 + ALB + Multi-AZ 구조**를 검토한다.
+
+---
+
+### 2. Docker Compose는 Host 장애까지 복구하지 못한다
+
+Backend와 Redis에는 `restart: unless-stopped`를 적용한다.
+
+```text
+Container Process 장애
+↓
+Docker Restart Policy
+↓
+Container 재실행
+```
+
+따라서 Backend 또는 Redis Process가 비정상 종료되면 자동으로 다시 실행할 수 있다.
+
+하지만 EC2 자체가 중단되면 Docker Compose도 함께 동작하지 않으므로 새로운 Instance를 자동으로 생성하거나 다른 Host로 Workload를 이동하지 못한다.
+
+즉 Docker Compose는 **Container 수준의 실행 관리 도구이지 여러 Host를 관리하는 Orchestrator가 아니다.**
+
+**V2 재검토 기준**
+
+- Backend를 여러 EC2에 분산해야 하는 경우
+- Instance 장애 시 자동 재배치가 필요한 경우
+- 배포 대상 Container 수가 증가하여 단일 Compose 관리가 복잡해지는 경우
+
+이 시점에는 ECS 등의 Container Orchestration 환경을 검토한다.
+
+---
+
+### 3. Application과 Database가 동일한 EC2 Resource를 공유한다
+
+MySQL은 Docker Compose 밖의 Host Process로 운영하므로 Backend Container 재배포와는 분리되어 있다.
+
+```text
+Backend 재배포
+↓
+Backend Container 교체
+
+MySQL Process
+→ 유지
+
+EBS Data
+→ 유지
+```
+
+따라서 Backend Image를 교체하거나 Compose를 재시작해도 MySQL Process와 데이터는 직접적인 영향을 받지 않는다.
+
+하지만 Application과 Database가 동일한 EC2의 CPU, Memory, Disk I/O, Network Resource를 공유한다.
+
+```text
+사용자 Request 증가
+↓
+Spring Boot 처리 증가
++
+MySQL Query 증가
++
+Redis 접근 증가
+↓
+동일 EC2 Resource 경쟁
+```
+
+예를 들어 Backend Memory 사용량이 증가하거나 MySQL Disk I/O가 증가하면 동일한 Host에서 실행 중인 다른 구성요소의 성능에도 영향을 줄 수 있다.
+
+또한 EC2 자체에 장애가 발생하면 Backend와 MySQL이 동시에 영향을 받는다.
+
+**V2 재검토 기준**
+
+- CPU 또는 Memory 사용률이 지속적으로 높아지는 경우
+- MySQL Disk I/O가 Application 성능에 영향을 주는 경우
+- DB Connection 수 또는 Query 처리량이 크게 증가하는 경우
+- Database 장애가 서비스 전체 장애로 이어지는 위험을 줄여야 하는 경우
+
+이 경우 **MySQL을 Application EC2에서 우선 분리**하고, 필요에 따라 RDS 도입을 검토한다.
+
+---
+
+### 4. Nginx가 단일 진입점이다
+
+현재 모든 외부 요청은 EC2 Host의 Nginx를 통해 들어온다.
+
+```text
+User
+↓
+HTTPS :443
+↓
+Nginx
+├─ /      → Frontend
+└─ /api   → Backend
+```
+
+따라서 Nginx Process 또는 EC2 자체에 문제가 발생하면 Frontend 접근과 Backend API 요청이 모두 불가능해진다.
+
+다만 V1에서는 Application Server가 한 대이므로 ALB를 추가하더라도 실제로 Traffic을 분산할 대상이 없다.
+
+**V2 재검토 기준**
+
+- Backend를 2대 이상으로 Scale-out하는 경우
+- 단일 진입점 장애를 허용하기 어려워지는 경우
+- Traffic 분산 및 Health Check 기반 Routing이 필요한 경우
+
+이 시점에는 **ALB를 외부 진입점으로 두고 여러 Backend Instance로 Traffic을 분산하는 구조**를 검토한다.
+
+---
+
+### 5. Redis는 단일 Container이며 Persistence를 사용하지 않는다
+
+Redis는 다음과 같은 임시 데이터를 처리한다.
+
+- 반복 조회 데이터 Cache
+- AI 요청 Rate Limit
+- 중복 요청 방지
+- AI 분석 진행 상태
+- TTL 기반 임시 데이터
+
+Redis에는 영속 Volume을 사용하지 않기 때문에 Container가 재생성되면 Cache와 임시 상태가 초기화될 수 있다.
+
+다만 친구 관계, 사용자 취향, 추천 결과와 같은 영구 데이터는 MySQL에 저장하므로 Redis 장애가 핵심 사용자 데이터의 영구 손실로 이어지지 않도록 한다.
+
+**V2 재검토 기준**
+
+- Redis 사용량 또는 Memory 사용량이 크게 증가한 경우
+- Redis 장애가 핵심 기능의 장시간 중단으로 이어지는 경우
+- 여러 Backend Instance가 동일한 Redis를 안정적으로 사용해야 하는 경우
+
+이 시점에는 ElastiCache 등의 Managed Redis 도입을 검토한다.
+
+---
+
+### 6. 배포 과정에서 짧은 Downtime이 발생한다
+
+V1에서는 Backend Instance를 하나만 실행하고 Recreate 방식으로 배포한다.
+
+```text
+기존 Backend 종료
+↓
+신규 Backend 실행
+↓
+Health Check
+↓
+서비스 재개
+```
+
+따라서 Backend 교체 과정에서 짧은 시간 동안 API 요청을 처리하지 못할 수 있다.
+
+현재 일반 Peak Traffic은 약 `0.16 RPS`이며 사용자 활동이 적은 새벽에 계획 배포를 진행하므로, V1에서는 이 정도의 Downtime을 허용한다.
+
+**V2 재검토 기준**
+
+- 배포 시간에도 지속적인 사용자 Traffic이 발생하는 경우
+- 배포 Downtime으로 실제 사용자 오류가 반복적으로 발생하는 경우
+- 배포 빈도가 크게 증가하는 경우
+
+이 시점에는 **Blue-Green 또는 Rolling Deployment 등의 무중단 배포 전략**을 검토한다.
+
+---
+
+### 7. Server 장애에 대한 자동 복구 범위가 제한적이다
+
+현재 자동화는 다음 범위에 집중한다.
+
+```text
+CI 검증
+↓
+동일 Artifact 생성
+↓
+Production 배포
+↓
+Health Check
+↓
+실패 시 이전 버전 Rollback
+```
+
+Application 배포 실패에는 이전 Backend Image를 이용한 Rollback으로 대응할 수 있다.
+
+그러나 다음 항목은 V1에서 자동화하지 않는다.
+
+- EC2 장애 시 자동 Instance 생성
+- Database Failover
+- Database Schema 자동 Rollback
+- Multi-AZ 전환
+- Error Rate 기반 자동 Rollback
+- Secret 자동 Rotation
+
+V1에서는 작은 팀이 관리 가능한 수준으로 운영 자동화 범위를 제한하고, 반복적으로 문제가 발생하는 운영 작업부터 자동화를 확대한다.
+
+---
+
+### 8. Monitoring과 장애 판단이 초기 수준이다
+
+V1에서는 다음 지표를 중심으로 상태를 확인한다.
+
+- EC2 CPU
+- Memory
+- Disk 사용량
+- Backend Health Check
+- Application Log
+- HTTP Error
+- Redis Memory 사용량
+
+복잡한 Distributed Tracing, APM, Error Rate 기반 자동 Rollback은 적용하지 않는다.
+
+따라서 장애 발생 시 일부 원인 분석은 담당자의 수동 확인이 필요하다.
+
+**V2 재검토 기준**
+
+- 장애 원인을 찾는 시간이 반복적으로 길어지는 경우
+- 여러 Server로 구성요소가 분리되는 경우
+- API별 Latency, Error Rate 추적이 중요해지는 경우
+
+이 시점에는 APM, Trace, Dashboard, 추가 Alarm 등의 Observability 구성을 검토한다.
+
+---
+
+### 9. ECR 및 IAM 운영 정책이 초기 수준이다
+
+Backend Docker Image는 Private Amazon ECR에 저장하고 Git Commit SHA로 버전을 관리한다.
+
+V1에서는 Cloud 담당 인원이 적기 때문에 GitHub Actions OIDC와 EC2 Instance Role 등 필요한 IAM Role을 최소 권한으로 구성하는 데 집중한다.
+
+하지만 개발 인원이나 외부 협업자가 증가하면 다음과 같은 관리가 추가로 필요할 수 있다.
+
+- 역할별 IAM 권한 세분화
+- ECR Image Scan 강화
+- Container Image Signing
+- Production Deployment 승인 정책 강화
+- Audit Log 관리
+
+**V2 재검토 기준**
+
+- 개발 및 운영 인원이 증가하는 경우
+- 외부 협업자가 AWS Resource에 접근해야 하는 경우
+- Production 권한을 더 세밀하게 분리해야 하는 경우
+
+---
+
+### V1 한계와 향후 확장 방향 요약
+
+| 현재 한계 | V1 대응 | V2 검토 방향 |
+| --- | --- | --- |
+| 단일 EC2 장애 시 전체 서비스 영향 | 단일 EC2 + Monitoring | ALB + 다중 EC2 + Multi-AZ |
+| Host 장애 자동 복구 없음 | Docker Restart Policy | ECS 등 Orchestration |
+| Application / DB Resource 공유 | Resource Limit + Monitoring | DB 분리 / RDS |
+| DB 가용성 낮음 | Host MySQL + EBS | RDS / Multi-AZ |
+| Nginx 단일 진입점 | Host Nginx | ALB |
+| Redis 단일 Container | 영구 데이터는 MySQL에 저장 | ElastiCache |
+| 배포 Downtime | 새벽 계획 배포 | Blue-Green / Rolling |
+| Server 장애 자동화 제한 | Health Check + Rollback | Auto Scaling / 복구 자동화 |
+| Monitoring 범위 제한 | CloudWatch + Log + Health Check | APM / Trace / Dashboard |
+| IAM / ECR 정책 초기 수준 | OIDC + 최소 권한 | 권한 세분화 + Image 보안 |
+
+### 확장 판단 원칙
+
+V2에서는 특정 AWS Service를 미리 추가하는 것을 목표로 하지 않는다.
+
+먼저 V1 운영 데이터를 통해 실제 병목을 확인한다.
+
+```text
+사용자 증가
++
+Traffic 증가
++
+Resource 사용량 증가
++
+장애 및 운영 데이터 축적
+↓
+병목 지점 확인
+↓
+필요한 구성요소부터 분리 또는 확장
+```
+
+예를 들어 MySQL이 먼저 병목이 된다면 Database를 우선 분리하고, Backend CPU가 먼저 한계에 도달한다면 Application Scale-out을 먼저 검토한다.
+
+즉 V2 인프라는 **예상만으로 복잡도를 추가하는 것이 아니라 V1 운영에서 실제로 확인된 병목과 장애 지점을 기준으로 확장한다.**
 
 </details>
-
 
 </details>
 
