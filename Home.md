@@ -70,7 +70,7 @@
 
 ## 아키텍처 구조
 > 
-<img width="2120" height="1998" alt="image" src="https://github.com/user-attachments/assets/d0628ad6-c3b1-482f-8b33-df0eb035e20e" />
+<img width="600" alt="v1-as-is" src="https://github.com/user-attachments/assets/5e4180eb-c583-4b85-b7be-217a654794bb" />
 
 
 <br>
