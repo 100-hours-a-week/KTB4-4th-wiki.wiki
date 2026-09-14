@@ -69,7 +69,9 @@
 <br>
 
 ## 아키텍처 구조
-> 미정(이미지 혹은 도식 첨부)
+> 
+<img width="2120" height="1998" alt="image" src="https://github.com/user-attachments/assets/d0628ad6-c3b1-482f-8b33-df0eb035e20e" />
+
 
 <br>
 
