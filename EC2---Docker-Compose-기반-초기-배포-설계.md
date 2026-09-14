@@ -661,6 +661,7 @@ V1 예상 Peak는 약 **0.16 RPS**(규모 정의 문서). 이 숫자에서 ALB, 
 <summary><h2>아키텍처 최종</h2></summary>
 
 
+<img width="800" height="800" alt="v1-as-is (1)" src="https://github.com/user-attachments/assets/cc35c567-ff11-4020-99af-0175b7cacefd" />
 
 
 
