@@ -1,11 +1,15 @@
-# Need U V1 — 초기 서비스 규모 정의
+<details>
+<summary><h1>Need U V1 — 초기 서비스 규모 정의</h1></summary>
+
 Need U V1은 카테부 교육생, 지인, 디스콰이엇 홍보를 중심으로 초기 사용성을 검증하는 단계이다.
 
 따라서 처음부터 대규모 트래픽을 전제로 하기보다, **낮은 비용과 운영 복잡도로 안정적으로 서비스를 출시할 수 있는 규모**를 기준으로 인프라를 설계한다.
 
 아래 수치는 실제 운영 데이터가 아닌 **V1 인프라 설계를 위한 가정치**이며, 출시 이후 실제 MAU/WAU/DAU와 시간대별 RPS를 기준으로 조정한다.
 
-## 1. 예상 사용자
+<details>
+<summary><h2>1. 예상 사용자</h2></summary>
+
 
 | 지표 | V1 예상 규모 |
 | --- | --- |
@@ -132,7 +136,12 @@ MAU 1,000명에 적용하면 약 79명이다.
     | ChatGPT 앱 | 1,204만 | 316만 | 약 26.2% | 범용 AI 어시스턴트 |
     
    
-## 2. 예상 Peak Traffic
+
+</details>
+
+<details>
+<summary><h2>2. 예상 Peak Traffic</h2></summary>
+
 
 V1에는 푸시 알림, 대규모 이벤트, 실시간 피드, 자체 결제처럼 특정 순간에 대규모 요청을 발생시키는 기능이 없다.
 
@@ -238,7 +247,12 @@ Peak RPS
 
 따라서 V1의 일반적인 Peak Traffic은 약 `0.16 RPS`이다.
 
-## 3. LLM 동시 대화
+
+</details>
+
+<details>
+<summary><h2>3. LLM 동시 대화</h2></summary>
+
 
 AI 기능은 모든 화면에서 호출되는 것이 아니라 사용자가 AI 탭에서 취향 대화를 진행할 때만 사용한다.
 
@@ -284,7 +298,12 @@ V1에서는 LLM Scale-out보다 다음 기능을 우선한다.
 - 중복 요청 방지
 - 실패 시 재시도
 
-## 4. 서버 구성요소
+
+</details>
+
+<details>
+<summary><h2>4. 서버 구성요소</h2></summary>
+
 
 V1은 다음 구조로 시작한다.
 
@@ -446,7 +465,12 @@ Serverless 구조로 변경할 경우 Redis와 DB 분리 등 추가적인 리팩
 2. 현재 Docker Compose 구조를 거의 그대로 배포할 수 있다.
 3. V1 규모에서는 복잡한 Managed Service 없이 구성할 수 있다.
 
-## 5. 배포 빈도
+
+</details>
+
+<details>
+<summary><h2>5. 배포 빈도</h2></summary>
+
 
 V1의 일반 Peak RPS는 약 `0.16 RPS` 수준이다.
 
@@ -495,7 +519,12 @@ Need U 역시 `20~23시`에 다음 행동이 집중될 가능성이 있다.
 
 다만 Critical Bug가 발생하면 정기 배포 일정과 관계없이 긴급 배포한다.
 
-## 6. 장애 허용 수준
+
+</details>
+
+<details>
+<summary><h2>6. 장애 허용 수준</h2></summary>
+
 
 V1의 트래픽 자체는 낮기 때문에 장애 발생 시 영향을 받는 사용자 수는 많지 않다.
 
@@ -552,7 +581,12 @@ Google SRE에서도 신뢰성 지표는 단순 서버 상태보다는 사용자�
 
 이는 외부에 보장하는 SLA가 아니라 V1 인프라 설계를 위한 참고 기준으로만 사용한다.
 
-## 7. 예상 인프라 비용
+
+</details>
+
+<details>
+<summary><h2>7. 예상 인프라 비용</h2></summary>
+
 
 V1에서는 고가용성보다 **최소한의 AWS 서비스로 실제 사용자를 검증하는 것**을 우선한다.
 
@@ -602,11 +636,21 @@ Credit 소진 후 프로젝트 예산 사용
 
 ---
 
-# Need U V1 — 인프라 구성
+
+</details>
+
+
+</details>
+
+<details>
+<summary><h1>Need U V1 — 인프라 구성</h1></summary>
+
 
 ---
 
-## 출발점
+<details>
+<summary><h2>출발점</h2></summary>
+
 
 Need U가 하는 일은 하나다.
 
@@ -620,7 +664,12 @@ V1 예상 Peak는 약 **0.16 RPS**(규모 정의 문서). 이 숫자에서 ALB, 
 
 ---
 
-## 아키텍처 최종
+
+</details>
+
+<details>
+<summary><h2>아키텍처 최종</h2></summary>
+
 
 
 
@@ -651,7 +700,12 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 
 ---
 
-## 한 장 요약
+
+</details>
+
+<details>
+<summary><h2>한 장 요약</h2></summary>
+
 
 | 항목 | V1 결정 |
 | --- | --- |
@@ -671,7 +725,12 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화는 Backend가 외부
 
 ---
 
-## VPC
+
+</details>
+
+<details>
+<summary><h2>VPC</h2></summary>
+
 
 ### 결론
 
@@ -697,7 +756,12 @@ Private에서 이를 처리하려면 NAT Gateway가 필요하고, 비용과 네�
 
 ---
 
-## IAM
+
+</details>
+
+<details>
+<summary><h2>IAM</h2></summary>
+
 
 Root 계정은 쓰지 않는다. 리소스·결제·IAM까지 닿는 가장 강한 권한이라 일상 작업용 관리자 역할을 따로 둔다.
 
@@ -723,7 +787,12 @@ AWS Account
 
 ---
 
-## Route 53
+
+</details>
+
+<details>
+<summary><h2>Route 53</h2></summary>
+
 
 서비스를 사용자에게 열려면 도메인이 필요하다. DNS를 반드시 Route 53에서 해야 하는 것은 아니다. 가비아 등 구매처에서도 관리할 수 있다.
 
@@ -731,7 +800,12 @@ Need U는 **AWS 리소스 중심**이라 DNS까지 Route 53에 두면 콘솔이 
 
 ---
 
-## EC2
+
+</details>
+
+<details>
+<summary><h2>EC2</h2></summary>
+
 
 기준은 **적은 비용으로 빠른 배포**다. 가장 먼저 줄이는 것은 EC2 대수다.
 
@@ -776,7 +850,12 @@ HTTPS면 CloudFront를 같이 두는 구성을 보통 생각한다.
 
 ---
 
-## 1안을 고른 이유
+
+</details>
+
+<details>
+<summary><h2>1안을 고른 이유</h2></summary>
+
 
 ### 용량 — Paid Plan + t3.medium
 
@@ -870,7 +949,12 @@ Need U에는 짧게만 살아 있으면 되는 상태가 많다. AI 대화 진�
 
 ---
 
-## 보안 그룹
+
+</details>
+
+<details>
+<summary><h2>보안 그룹</h2></summary>
+
 
 Security Group은 EC2 ENI를 드나드는 트래픽만 본다. **같은 EC2 안**(localhost, Docker Network)의 Nginx→Backend, Backend→Redis, Backend→DB는 ENI를 안 지나가므로 SG 대상이 아니다.
 
@@ -916,7 +1000,12 @@ V1은 **기본 Outbound 허용**을 쓴다. Backend가 Kakao OAuth/API, 외부 L
 
 ---
 
-## 컨테이너
+
+</details>
+
+<details>
+<summary><h2>컨테이너</h2></summary>
+
 
 배포 일관성과 서비스 분리를 위해 쓴다. 플랫폼은 **Docker + Compose**. containerd 직접 사용, LXC/LXD는 V1에 과하다.
 
@@ -1236,7 +1325,12 @@ Redis는 반대로 볼륨을 두지 않는다.
 
 ---
 
-## 이미지는 어디에 둘 것인가
+
+</details>
+
+<details>
+<summary><h2>이미지는 어디에 둘 것인가</h2></summary>
+
 
 빌드된 **Need U 자체 이미지(Backend)** 는 **ECR**에 올린다. AWS를 이미 쓰므로 레지스트리를 따로 계약하지 않는다.
 
@@ -1258,7 +1352,12 @@ Redis는 반대로 볼륨을 두지 않는다.
 
 ---
 
-## 정리
+
+</details>
+
+<details>
+<summary><h2>정리</h2></summary>
+
 
 이 모양은 “카카오 로그인부터 선물 아웃링크까지 안 끊기게, 관리 포인트 최소, 돈 최소”를 계속 들이대며 **빼도 되는 것을 뺀 결과**다.
 
@@ -1266,7 +1365,12 @@ VPC, ALB, S3+CloudFront, 별도 DB EC2, 관리형 Redis는 전부 “더 좋은 
 
 ---
 
-## 현재 구조의 한계
+
+</details>
+
+<details>
+<summary><h2>현재 구조의 한계</h2></summary>
+
 
 지금 구조(EC2 1대, Compose, 자체 Nginx/DB)는 지금 규모엔 맞지만, 아래 지점에서 한계를 안고 시작한다.
 
@@ -1275,3 +1379,9 @@ VPC, ALB, S3+CloudFront, 별도 DB EC2, 관리형 Redis는 전부 “더 좋은 
 - **DB가 앱과 같은 EC2다.** Backend 재시작이 DB 컨테이너를 꼭 죽이진 않지만, **인스턴스 장애는 DB까지 같이 내린다.** RDS나 별도 EC2면 이 리스크는 줄지만 지금은 그 비용을 안 낸다. → **데이터 손실 타격이 커지면 우선순위 1번으로 분리.**
 - **Nginx 이중화가 없다.** 443 창구가 하나다. 이 프로세스가 죽으면 로그인부터 아웃링크까지 막힌다. → **동시 사용자가 이 진입점을 실제로 병목 만드는 시점**까지 감수.
 - **ECR 접근이 소수에게 몰려 있다.** 인원이 늘면 IAM 세분화, 이미지 서명/스캔이 필요해진다. V1은 생략. → **팀 확대·외부 협업 시점**에 재검토.
+
+</details>
+
+
+</details>
+
