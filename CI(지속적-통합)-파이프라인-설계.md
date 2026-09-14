@@ -2,6 +2,7 @@
 <summary><h2>상황과 필요성</h2></summary>
 
 
+
 Need U는 AI 1명, 풀스택 3명, 클라우드 2명이 함께 개발하며 Frontend와 Backend를 병렬적으로 개발한다.
 
 CI가 없다면 다음 문제가 발생할 수 있다.
@@ -32,10 +33,13 @@ GitHub의 Branch Protection / Ruleset에서는 **Required Status Check가 성공
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>1. CI 도구 선택</h2></summary>
+
 
 
 ### 비교
@@ -90,10 +94,13 @@ CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, C
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>2. Branch 및 CI Trigger 정책</h2></summary>
+
 
 
 Need U는 다음 Branch 구조를 사용한다.
@@ -106,7 +113,7 @@ Need U는 다음 Branch 구조를 사용한다.
 | AI | feature → main | AI 개발자 1명, 독립 Production 배포 없음 |
 
 
-#### Backend에서 `dev`가 필요한 이유
+### Backend에서 `dev`가 필요한 이유
 
 Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 수정한다.
 
@@ -128,7 +135,7 @@ feature/*
    ↓
  main
 ```
-#### Frontend에서 `dev`가 필요한 이유
+### Frontend에서 `dev`가 필요한 이유
 
 Frontend 개발자는 1명이므로 여러 개발자의 코드를 통합하기 위한 목적은 아니다.
 
@@ -143,9 +150,9 @@ main
 ```
 로 역할을 분리한다.
 
-`main`에서는 Production Build, Playwright E2E, ECR용 Frontend Artifact Image 생성이 이루어지므로 실제 배포 가능한 변경이 확정됐을 때만 `main`으로 반영한다.
+`main`에서는 Production Build와 Playwright E2E를 수행하고, 검증이 끝난 `dist/`를 GitHub Actions Artifact로 저장하므로 실제 배포 가능한 변경이 확정됐을 때만 `main`으로 반영한다.
 
-#### Hotfix 정책
+### Hotfix 정책
 
 정상적인 개발은:
 
@@ -196,10 +203,13 @@ hotfix → main
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>3. Frontend CI</h2></summary>
+
 
 
 Need U Frontend는 React + Vite 기반이며, V1에서는 PR 단계에서 Type Check, Lint / Format, Build를 수행하고, main 병합 이후에는 Playwright 기반 E2E Test를 추가로 수행한다.
@@ -260,15 +270,13 @@ Lint
 ↓
 Production Build
 ↓
-Playwright E2E
-↓
 dist 생성
 ↓
-파일 운반용 Docker Image 생성
+Playwright E2E
 ↓
-Commit SHA Tag
+GitHub Actions Artifact 저장
 ↓
-ECR Push
+CD 대기
 ```
 
 - **Playwright E2E**
@@ -299,7 +307,7 @@ E2E Test가 실패하면 `dist`가 이미 생성되었더라도 **배포 가능�
 
 생성된 `dist`는 이후 CD에서 EC2의 Nginx 정적 파일 경로에 배포한다.
 
-- **Frontend Artifact 저장소 선택 이유**
+### Frontend Artifact 저장소 선택 이유
 
 Need U Frontend는 Docker Container로 실행하지 않고 React/Vite Production Build 결과인 `dist/` 정적 파일을 Host Nginx에서 직접 제공한다. 따라서 Frontend의 배포 Artifact는 Docker Image가 아닌 `dist/` 디렉터리이다.
 
@@ -321,11 +329,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-
-env:
-  AWS_REGION: ap-northeast-2
-  ECR_REPOSITORY: needu-frontend-dist
 
 jobs:
   check:
@@ -341,19 +344,18 @@ jobs:
 
       - run: npm ci
 
-      # TypeScript 오류 확인
-      - run: npm run type-check
+      - name: Type Check
+        run: npm run type-check
 
-      # 코드 규칙 확인
-      - run: npm run lint
+      - name: Lint
+        run: npm run lint
 
-      # 실제 dist가 생성 가능한지 확인
-      - run: npm run build
+      - name: Build
+        run: npm run build
 
   release-artifact:
     needs: check
 
-    # Release Artifact는 main에 반영된 경우에만 생성
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     runs-on: ubuntu-latest
@@ -369,45 +371,23 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-      # 실제 배포 후보에서만 사용자 흐름 E2E 수행
       - name: Playwright E2E
         run: |
           npx playwright install --with-deps
           npx playwright test
 
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Upload Frontend Artifact
+        uses: actions/upload-artifact@v4
         with:
-          role-to-assume: ${{ vars.FRONTEND_CI_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # Frontend를 Container로 실행하기 위한 Image가 아니다.
-      # dist를 EC2까지 전달하기 위한 파일 운반용 Image다.
-      - name: Build and Push Artifact Image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-        run: |
-          docker build \
-            -f Dockerfile.artifact \
-            -t $REGISTRY/$ECR_REPOSITORY:${{ github.sha }} .
-
-          docker push \
-            $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
-```
-
-### Dockerfile.artifact
-
-```dockerfile
-FROM alpine:latest
-
-COPY dist /dist
+          name: needu-frontend-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
 ```
 
 ---
+
+
 
 
 </details>
@@ -416,9 +396,10 @@ COPY dist /dist
 <summary><h2>4. Backend CI</h2></summary>
 
 
+
 Need U Backend는 Spring Boot 기반이며 Docker Image 단위로 배포한다.
 
-V1에서는 **Unit Test만 수행**하고 Integration Test와 E2E Test는 Backend CI에서 제외한다.
+V1에서는 feature → dev PR에서는 Unit Test 중심으로 빠르게 검증하고, dev/hotfix → main Release 후보에서는 MySQL과 Redis를 이용한 Integration Test를 추가로 수행한다. Backend CI 자체에서는 E2E Test를 수행하지 않는다.
 
 ```mermaid
 flowchart LR
@@ -616,10 +597,13 @@ integrationTest Task는 실제 Backend 프로젝트에 해당 Task가 구성되�
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>5. AI CI</h2></summary>
+
 
 
 V1에서는 별도의 AI Server를 운영하지 않는다.
@@ -679,10 +663,13 @@ AI는 별도 Docker Image나 Production Server가 없으므로 **독립적인 Pr
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>6. Docker Image 관리</h2></summary>
+
 
 
 ### Docker Registry 사용 이유
@@ -726,26 +713,34 @@ Docker Compose
 
 ### Docker Image / Artifact 관리
 
+Frontend와 Backend는 배포 단위가 다르므로 Artifact 관리 방식도 분리한다.
+
 | 항목 | Backend | Frontend |
 | --- | --- | --- |
-| Artifact | Docker Image | dist를 담은 운반용 Image |
-| Registry | ECR | ECR |
-| Tag | Git Commit SHA | Git Commit SHA |
-| latest | 사용 안 함 | 사용 안 함 |
-| Push | main CI | main CI |
+| Artifact | Docker Image | Vite `dist/` |
+| 저장 위치 | Amazon ECR | GitHub Actions Artifact |
+| 버전 기준 | Git Commit SHA Tag | Artifact 이름에 Git Commit SHA 포함 |
+| Docker 사용 | O | X |
+| ECR 사용 | O | X |
+| 생성 시점 | main CI | main CI |
 
+Backend 예시:
 
-Commit SHA를 사용하는 이유는 실제 운영 Artifact가 어떤 코드에서 만들어졌는지 추적할 수 있기 때문이다.
-```
+```text
 needu-backend:a82f3c1
-
-needu-frontend-dist:93fbc21
 ```
-Frontend와 Backend는 별도 Repository이므로 서로 다른 SHA를 가진다.
+
+Frontend 예시:
+
+```text
+needu-frontend-93fbc21
+```
+
+Frontend와 Backend는 별도 Repository이므로 서로 다른 Commit SHA를 기준으로 각 Artifact를 추적한다.
 
 ### Repository 구성
 
-V1에서는 Docker Image로 배포하는 Application이 Backend 하나이므로 ECR에 Backend용 Repository 하나를 구성한다.
+V1에서는 Docker Image로 배포하는 Application이 Backend 하나뿐이므로 ECR에는 Backend용 Repository만 구성한다. Frontend는 ECR을 사용하지 않는다.
 
 예:
 
@@ -868,10 +863,13 @@ needu-backend:a82f3c1 재배포
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>7. CI 보안</h2></summary>
+
 
 
 Backend CI가 ECR에 Docker Image를 Push하려면 GitHub Actions가 AWS Resource에 접근할 권한이 필요하다.
@@ -907,10 +905,13 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>8. 실패 처리 정책</h2></summary>
+
 
 
 
@@ -921,7 +922,7 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 | Backend Integration Test | main Merge 차단 |
 | Docker Build Check | main Merge 차단 |
 | AI 검증 | main Merge 차단 |
-| Frontend main E2E 실패 | Frontend Artifact Image 생성 중단 |
+| Frontend main E2E 실패 | GitHub Actions Artifact 생성 중단 |
 | Backend main CI 실패 | ECR Push 중단 |
 
 
@@ -957,10 +958,13 @@ CI 실패 결과는 다음을 통해 확인한다.
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>9. 최종 CI 흐름</h2></summary>
+
 
 
 ### Frontend
@@ -980,11 +984,10 @@ Type Check
 
 main Push
 Production Build
+→ dist 생성
 → Playwright E2E
-→ dist
-→ 운반용 Image
-→ SHA Tag
-→ ECR Push
+→ GitHub Actions Artifact 저장
+→ CD 대기
 ```
 
 ### Backend
@@ -1024,10 +1027,13 @@ Production CD 없음
 ---
 
 
+
+
 </details>
 
 <details>
 <summary><h2>V1 최종 기준</h2></summary>
+
 
 
 Need U V1에서는 PR 단계에서 문제가 있는 코드가 기준 Branch에 병합되는 것을 차단하고, main에 실제로 통합된 최종 상태를 다시 검증한다.
@@ -1039,6 +1045,7 @@ Backend는 PR 단계에서 Compile / Build, Unit Test, Format / Static Check, Do
 Frontend E2E Test 또는 Backend main CI가 실패한 경우 실제 운영 CD를 진행하지 않는다.
 
 실제 EC2 운영 배포는 CI와 분리된 CD Pipeline에서 수행한다.
+
 
 </details>
 
