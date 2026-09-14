@@ -101,7 +101,7 @@ Backend CD
 image_tag = Backend Commit SHA
 
 Frontend CD
-image_tag = Frontend Commit SHA
+commit_sha = Frontend Commit SHA
 ```
 
 두 컴포넌트가 함께 변경됐고 Frontend가 새로운 Backend API에 의존한다면:
@@ -325,24 +325,18 @@ Backend 종료
 
 ### 2.5 Frontend CD Trigger 및 실행 예시
 
-Frontend Artifact는 ECR에 다음처럼 저장된다.
+Frontend는 Docker Image나 ECR을 사용하지 않는다.
 
 ```text
-needu-frontend-dist:<Frontend Commit SHA>
+Frontend main CI
+→ Production Build
+→ dist 생성
+→ Playwright E2E
+→ GitHub Actions Artifact 저장
+→ CD 대기
 ```
-Frontend를 Container로 실행하는 것이 아니다.
 
-```text
-ECR Image Pull
-↓
-docker create
-↓
-/dist 추출
-↓
-Container 삭제
-↓
-Nginx Root 교체
-```
+CD에서는 배포할 Frontend Commit SHA를 입력받고, 해당 SHA에 대응하는 GitHub Actions Artifact를 다운로드한 뒤 EC2의 Nginx 정적 파일 경로에 반영한다.
 
 #### Frontend workflow_dispatch
 
@@ -352,13 +346,14 @@ name: Frontend Production CD
 on:
   workflow_dispatch:
     inputs:
-      image_tag:
+      commit_sha:
         description: "배포할 Frontend Commit SHA"
         required: true
         type: string
 
 permissions:
   contents: read
+  actions: read
   id-token: write
 
 concurrency:
@@ -371,77 +366,67 @@ jobs:
     environment: production
 
     steps:
+      - name: Download Frontend Artifact
+        run: |
+          # 해당 Commit SHA의 main CI가 생성한
+          # needu-frontend-<Commit SHA> Artifact를 다운로드한다.
+          # 구체적인 다운로드 명령은 구현 단계에서 확정한다.
+          echo "Download needu-frontend-${{ inputs.commit_sha }}"
+
+      - name: Validate Artifact
+        run: |
+          # Artifact 다운로드 후 dist/index.html 존재 여부를 확인한다.
+          test -f dist/index.html
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.FRONTEND_CD_ROLE_ARN }}
           aws-region: ap-northeast-2
 
-      - name: Verify Frontend Artifact
-        run: |
-          aws ecr describe-images \
-            --repository-name needu-frontend-dist \
-            --image-ids imageTag=${{ inputs.image_tag }}
-
       - name: Deploy via SSM
         run: |
-          COMMAND_ID=$(aws ssm send-command \
+          # 구현 단계에서는 dist 전달 방식을 확정한 뒤
+          # EC2의 /var/www/needu.new에 Artifact를 전달한다.
+          # 이후 SSM으로 deploy-frontend.sh를 실행한다.
+          aws ssm send-command \
             --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
             --document-name "AWS-RunShellScript" \
-            --parameters "commands=[\"cd /home/ec2-user/needu && ./deploy-frontend.sh ${{ inputs.image_tag }}\"]" \
-            --query "Command.CommandId" \
-            --output text)
-
-          aws ssm wait command-executed \
-            --command-id "$COMMAND_ID" \
-            --instance-id "${{ vars.EC2_INSTANCE_ID }}"
+            --parameters "commands=[\"cd /home/ec2-user/needu && ./deploy-frontend.sh ${{ inputs.commit_sha }}\"]"
 ```
+
+> GitHub Actions Artifact의 `dist/`를 EC2로 전달하는 구체적인 전송 방식은 구현 단계에서 확정한다. 중요한 기준은 **Frontend에 Docker/ECR을 도입하지 않고 `dist/` 자체를 배포한다는 것**이다.
+
 #### Frontend 배포 및 Rollback
 
 ```mermaid
 flowchart LR
-    A[Frontend CD] --> B[ECR Image Pull]
-    B --> C[임시 Container 생성]
-    C --> D[dist 추출]
-    D --> E[index.html 확인]
-    E --> F[기존 dist 백업]
-    F --> G[신규 dist 적용]
-    G --> H[nginx -t]
-    H --> I{정상?}
-    I -->|성공| J[배포 완료]
-    I -->|실패| K[이전 dist 복구]
+    A[Frontend CD] --> B[GitHub Actions Artifact 다운로드]
+    B --> C[index.html 확인]
+    C --> D[EC2로 dist 전달]
+    D --> E[기존 dist 백업]
+    E --> F[신규 dist 적용]
+    F --> G[nginx -t]
+    G --> H{정상?}
+    H -->|성공| I[배포 완료]
+    H -->|실패| J[이전 dist 복구]
 ```
+
+EC2의 `deploy-frontend.sh`는 전달이 완료된 `/var/www/needu.new`를 기준으로 Directory를 교체한다.
 
 ```bash
 #!/bin/bash
 
 set -Eeuo pipefail
 
-NEW_TAG="$1"
-
-ECR_REGISTRY="123456789012.dkr.ecr.ap-northeast-2.amazonaws.com"
-IMAGE="$ECR_REGISTRY/needu-frontend-dist:$NEW_TAG"
+NEW_SHA="$1"
 
 NGINX_ROOT="/var/www/needu"
 PREV_ROOT="/var/www/needu.prev"
 NEW_ROOT="/var/www/needu.new"
 
-rm -rf "$NEW_ROOT"
-mkdir -p "$NEW_ROOT"
-
-docker pull "$IMAGE"
-
-CONTAINER_ID=$(docker create "$IMAGE")
-
-docker cp \
-  "${CONTAINER_ID}:/dist/." \
-  "$NEW_ROOT"
-
-docker rm "$CONTAINER_ID"
-
-# Artifact 자체가 잘못된 경우 운영 파일을 건드리지 않는다.
+# 전달된 Artifact 자체가 잘못된 경우 운영 파일을 건드리지 않는다.
 if [ ! -f "$NEW_ROOT/index.html" ]; then
-  rm -rf "$NEW_ROOT"
   exit 1
 fi
 
@@ -455,7 +440,6 @@ mv "$NEW_ROOT" "$NGINX_ROOT"
 
 # Nginx 설정 확인
 if ! nginx -t; then
-
   rm -rf "$NGINX_ROOT"
 
   if [ -d "$PREV_ROOT" ]; then
@@ -465,12 +449,10 @@ if ! nginx -t; then
   exit 1
 fi
 
-echo "$NEW_TAG" > .last_deployed_frontend_tag
+echo "$NEW_SHA" > .last_deployed_frontend_sha
 
 exit 0
 ```
-
-
 
 ---
 
@@ -654,7 +636,7 @@ Backend 배포 시 다른 구성요소는 유지한다.
 ```text
 Backend       → 교체
 Redis         → 유지
-MySQL    → 유지
+MySQL         → 유지
 Nginx         → 유지
 ```
 
@@ -1203,7 +1185,6 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | Smoke Test 수동 | 담당자가 직접 확인해야 함 |
 | DB Rollback 자동화 없음 | Image Rollback과 Schema Rollback 분리 |
 | Secret 수동 관리 | .env 변경 및 Rotation 자동화 없음 |
-| Frontend ECR 방식 | 정적 파일을 Image로 포장하는 우회적 방식 |
 
 ### 13.3 CI/CD 공통 한계
 
@@ -1211,7 +1192,7 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | --- | --- |
 | main과 Production 시차 | main에 여러 변경사항이 쌓인 뒤 한 번에 배포될 수 있음 |
 | 문제 원인 범위 증가 | 여러 Commit이 한 배포에 포함되면 장애 원인을 좁힐 범위가 커질 수 있음 |
-| 외부 서비스 의존 | GitHub Actions, ECR, SSM 장애 시 Pipeline 진행 불가 |
+| 외부 서비스 의존 | GitHub Actions 또는 SSM 장애 시 배포 Pipeline 진행이 제한되며, Backend 배포는 ECR에도 의존 |
 | 수동 Production 결정 | 담당자 부재 시 긴급 배포가 지연될 수 있음 |
 
 ### 13.4 최종 CI/CD 경계
@@ -1221,7 +1202,7 @@ Backend를 먼저 배포하는 이유는 **신규 Frontend가 신규 Backend API
 | 목적 | 배포 가능한 Artifact 검증/생성 | Artifact를 실제 운영에 반영 |
 | Trigger | PR / main Push | workflow_dispatch |
 | Backend 결과 | ECR Docker Image | EC2 Backend 실행 |
-| Frontend 결과 | ECR dist 운반용 Image | Nginx 정적 파일 반영 |
+| Frontend 결과 | GitHub Actions Artifact (`dist/`) | Nginx 정적 파일 반영 |
 | AI | Logic 검증 | 별도 CD 없음 |
 | 실패 | Merge 차단 또는 Artifact 생성 중단 | 자동 Rollback + 필요 시 사람 개입 |
 | EC2 접근 | 없음 | SSM |
