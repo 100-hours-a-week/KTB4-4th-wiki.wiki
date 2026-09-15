@@ -54,9 +54,9 @@ sequenceDiagram
 
 ### 니쥬와 대화
 
-취향을 폼이 아니라 대화로 수집한다. AI 서버는 세션을 만들고 첫 발화를 반환한다. 이후 턴마다 응답을 스트리밍한다. 그 턴에서 파악한 취향 항목을 세션 상태에 누적한다.
+취향을 폼이 아니라 대화로 수집한다. AI 서버는 세션을 만들고 첫 발화를 반환한다. 이후 대화 사이클마다 응답을 스트리밍하고, 그 사용자 입력에서 파악한 취향 항목을 세션 상태에 누적한다.
 
-한 턴은 모델 호출 두 번으로 처리한다. 응답 모델은 사용자에게 보일 답변을 쓴다. 추출 모델은 그 턴에서 파악한 것을 JSON으로 뽑는다. 둘은 다른 시스템 프롬프트를 쓴다. 사용자가 기다리는 것은 응답 모델뿐이다.
+이 문서의 **1개 대화 사이클**은 사용자 입력 1회와 AI 응답 1회의 왕복이다. 상한 20개 대화 사이클은 사용자 20회 + AI 20회인 총 40개 발화다. 한 사이클은 모델 호출 두 번으로 처리한다. 8B 응답 모델은 사용자에게 보일 답변을 쓰고, 1.3B 추출 모델은 그 입력에서 파악한 변경분을 JSON으로 뽑는다. 둘은 다른 시스템 프롬프트를 쓴다. 사용자가 기다리는 것은 응답 모델뿐이다.
 
 무엇을 물을지는 모델이 정하지 않는다. 서버가 세션 상태의 항목 수를 세어 이번 턴의 목표를 정한다. 모델에는 지시문만 전달한다.
 
@@ -80,7 +80,7 @@ sequenceDiagram
     A-->>S: 201 sessionId, greeting
     S-->>F: 첫 발화 표시
 
-    loop 최대 20턴
+    loop 최대 20개 대화 사이클
         U->>F: 발화 입력
         F->>S: 턴 전송
         S->>A: POST /v1/chat/sessions/{id}/messages
@@ -142,7 +142,7 @@ Redis에서 세션 상태 로드
 | `DISLIKE` | 필터 항목(기피·제약) 0개이고 3턴 경과 |
 | `GEAR` | 검색용 1개 이상인데 보유·선호가 2개 미만 |
 | `DEEPEN` | 확신 0.6 이상 항목 2개 미만 |
-| `WRAP` | 턴 상한 도달 · 종료 조건 충족(8턴 이후) · 이탈 신호 |
+| `WRAP` | 20개 대화 사이클 상한 도달 · 종료 조건 충족(12번째 사이클 이후) · 이탈 신호 |
 | `CORRECT` | 확인 화면에서 정정을 요청해 재개된 세션의 첫 턴 |
 
 - 같은 목표가 반복되면 지시문을 시도 횟수마다 바꾼다. 같은 것을 다른 각도로 묻기 위해서다.
@@ -157,7 +157,7 @@ Redis에서 세션 상태 로드
 | 항목 | 값 |
 |---|---|
 | 허용 횟수 | 세션당 1회 |
-| 턴 예산 | 기존 20턴과 별도로 배정한다. 상한값은 미확정 |
+| 대화 사이클 예산 | 기존 최대 20개 사이클과 별도로 배정한다. 상한값은 미확정 |
 | 지시문에 넣는 것 | 확인 화면에 표시된 키워드와 요약문 |
 
 `CORRECT`는 다른 목표와 입력이 다르다. 나머지 목표는 비어 있는 항목을 채우는 것이고, `CORRECT`는 이미 확정된 항목 중 무엇이 틀렸는지를 좁히는 것이다. 그래서 지시문에 현재 프로필의 표시 항목을 함께 넣는다.
@@ -262,7 +262,7 @@ sequenceDiagram
 - 뒤 구간은 지연이 길고 편차가 크다. 동기로 두면 타임아웃 값을 정할 수 없어 잡 등록 후 폴링으로 나눈다.
 - 두 리스트를 한 잡에서 함께 만든다. 검색과 하드필터, 다양성 선별을 공유하므로 모드별로 나누면 임베딩과 벡터 검색이 중복된다.
 - 사용자는 확정 직후 메인 화면으로 이동한다. 리스트 생성을 기다리는 동안 대화 화면에 머무를 필요가 없다. 백엔드가 폴링으로 결과를 받아 프론트엔드에 SSE로 전달한다. AI Server는 프론트엔드와 직접 연결하지 않는다.
-- 세션 원문은 확정 시점에 삭제한다. 삭제는 잡과 병렬로 실행하며 리스트 생성이 삭제 완료를 기다리지 않는다.
+- 세션 원문은 `/close` 직후가 아니라 사용자가 확인 화면에서 프로필을 승인하고 리스트 잡을 등록하는 시점에 삭제한다. 삭제는 잡과 병렬로 실행하며 리스트 생성이 삭제 완료를 기다리지 않는다.
 - 잡 결과는 완료 후 10분간만 보관한다. 백엔드가 받아 저장하면 AI Server에 남길 이유가 없다.
 - 요약문에는 `lifestyle`을 넣지 않는다. 친구가 읽는 글이다. `visibility`가 `friends`인 관심사, 선호, 기피만 쓴다.
 - 부분 실패를 전체 실패로 만들지 않는다. 추천 이유 생성이 실패해도 기본 문구로 대체하고 추천 자체는 반환한다.
@@ -412,13 +412,13 @@ sequenceDiagram
 |---|---|---|
 | GET | `/health` | 서버 상태 확인 |
 | POST | `/v1/chat/sessions` | 대화 세션 생성 |
-| POST | `/v1/chat/sessions/{session_id}/messages` | 대화 턴 전송 및 응답 스트리밍 |
-| DELETE | `/v1/chat/sessions/{session_id}` | 대화 세션 폐기 (응답중 사용자 이탈) |
-| POST | `/v1/chat/sessions/{session_id}/close` | 대화 종료 및 프로필 확정 |
+| POST | `/v1/chat/sessions/{sessionId}/messages` | 대화 턴 전송 및 응답 스트리밍 |
+| DELETE | `/v1/chat/sessions/{sessionId}` | 대화 세션 폐기 (응답중 사용자 이탈) |
+| POST | `/v1/chat/sessions/{sessionId}/close` | 대화 종료 및 프로필 확정 |
 | POST | `/v1/recommendations/jobs` | 프로필 확정 승인 및 리스트 생성 잡 등록 |
-| GET | `/v1/recommendations/jobs/{job_id}` | 리스트 생성 잡 상태 및 결과 조회 |
+| GET | `/v1/recommendations/jobs/{jobId}` | 리스트 생성 잡 상태 및 결과 조회 |
 | POST | `/v1/recommendations` | 추천 리스트 재생성 |
-| POST | `/v1/recommendations/{recommendation_id}/feedback` | 추천 피드백 수집 |
+| POST | `/v1/recommendations/{recommendationId}/feedback` | 추천 피드백 수집 |
 | GET | `/v1/catalog/coverage` | 카탈로그 커버리지 조회 |
 
 행 순서는 아래 「API별 요청·응답 계약」의 순서와 같다.
@@ -429,10 +429,10 @@ sequenceDiagram
 
 | 처리 방식 | API | 이유 |
 |---|---|---|
-| 동기 | `/health`<br>`POST /chat/sessions`<br>`DELETE /chat/sessions/{id}`<br>`/recommendations/{id}/feedback`<br>`/catalog/coverage` | 응답이 짧고 지연 편차가 작다 |
-| 동기 · 모델 호출 1회 | `POST /chat/sessions/{id}/close` | 규칙 계산 두 번과 요약문 생성 한 번이다. 타임아웃을 짧게 두고 요약문 실패는 부분 실패로 처리한다 |
+| 동기 | `/health`<br>`POST /v1/chat/sessions`<br>`DELETE /v1/chat/sessions/{sessionId}`<br>`POST /v1/recommendations/{recommendationId}/feedback`<br>`GET /v1/catalog/coverage` | 응답이 짧고 지연 편차가 작다 |
+| 동기 · 모델 호출 1회 | `POST /v1/chat/sessions/{sessionId}/close` | 규칙 계산 두 번과 요약문 생성 한 번이다. 타임아웃을 짧게 두고 요약문 실패는 부분 실패로 처리한다 |
 | 동기 · 무거움 | `POST /v1/recommendations` | 벡터 검색과 이유 생성이 들어가 수 초가 걸린다. 사용자 대기 경로가 아니라 유지한다 |
-| 스트리밍 (SSE) | `POST /chat/sessions/{id}/messages` | 응답이 길어 전체 생성을 기다리면 화면이 멈춘 것처럼 보인다 |
+| 스트리밍 (SSE) | `POST /v1/chat/sessions/{sessionId}/messages` | 응답이 길어 전체 생성을 기다리면 화면이 멈춘 것처럼 보인다 |
 | 비동기 (202 + 폴링) | `POST /v1/recommendations/jobs`<br>`GET /v1/recommendations/jobs/{jobId}` | 검색과 이유 생성이 이어서 돌아 지연 편차가 크다 |
 
 ### 상태를 가지는 API
@@ -459,7 +459,7 @@ sequenceDiagram
 | 인증·인가 | 사용자 인증과 친구 관계 권한 검사는 Spring Backend가 담당한다. AI Server는 `Authorization: Bearer {SERVICE_TOKEN}`으로 백엔드만 인증하고, 요청 본문의 `userId`를 식별자로 신뢰한다. |
 | AI Server 책임 | 대화 진행, 취향 추출, 벡터 검색, 랭킹, 추천 이유 생성, 응답 검증과 정제를 담당한다. |
 | 데이터 소유 | AI Server는 사용자 데이터를 저장하지 않는다. 취향 프로필과 추천 리스트는 백엔드가 소유하고, AI Server는 요청마다 받아 계산하고 돌려준다. 상품 카탈로그만 예외다. 소유를 이렇게 나눈 근거는 [서비스 아키텍처 모듈화](서비스-아키텍처-모듈화)에서 다룬다. |
-| 휘발성 상태 | 대화 세션은 Redis에, 리스트 생성 잡 결과는 완료 후 10분만 보관한다. 세션 원문은 프로필 확정 시점에 삭제하며, 확정 없이 세션 TTL이 만료되면 그때 삭제된다. |
+| 휘발성 상태 | 대화 원문과 누적 구조화 State는 Redis 세션에 함께 두고, 리스트 생성 잡 결과는 완료 후 10분만 보관한다. 세션은 사용자가 확인 화면에서 프로필을 승인하고 잡을 등록할 때 삭제하며, 미승인 상태로 TTL이 만료되면 그때 삭제된다. 장기 프로필은 백엔드 DB가 소유한다. |
 | 대화 맥락 | 대화는 `sessionId`로 구분한다. 추천과 피드백은 대화 맥락을 사용하지 않는 독립 요청이다. |
 | 모드 분기 | `self`와 `gift`는 검색·하드필터·다양성 선별을 공유하고, 스코어 함수와 이유 생성 프롬프트에서만 갈라진다. 엔드포인트를 나누지 않는다. |
 | 사전 계산 | 추천 리스트는 화면 진입 때 계산하지 않고 미리 만들어 백엔드가 저장한다. 리스트가 프로필 주인만의 함수이기 때문이다. |
@@ -489,9 +489,38 @@ sequenceDiagram
 | `Content-Type` | `application/json` | 요청 본문이 있는 모든 엔드포인트 |
 | `Accept` | `text/event-stream` | 턴 전송에만 적용 |
 
+공통 경로 파라미터 타입은 다음과 같다. 경로 표기는 요청·응답 JSON과 같은 camelCase로 통일한다.
+
+| 파라미터 | 타입 | 설명 |
+|---|---|---|
+| `sessionId` | string | 대화 세션 식별자 |
+| `jobId` | string | 리스트 생성 잡 식별자 |
+| `recommendationId` | string | 추천 리스트 식별자 |
+
 ### `TasteProfile` 객체
 
-취향 프로필은 백엔드가 저장하고 AI Server가 요청마다 받는다. 10개의 취향 배열과 요약, 대비 축으로 구성된다.
+취향 프로필은 백엔드가 저장하고 AI Server가 요청마다 받는다. 각 배열은 항상 존재하며 값이 없으면 빈 배열을 사용한다. 세션 전체에서 10개 배열의 `ProfileItem` 합계는 최대 12개다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `schemaVersion` | string | 스키마 버전. 현재 `3.0` |
+| `userId` | string | 프로필 소유 사용자 식별자 |
+| `summary` | string 또는 null | 친구에게 보이는 요약문. 생성 실패 시 `null` |
+| `interests` | array&lt;ProfileItem&gt; | 좋아하는 대상 |
+| `hobbies` | array&lt;ProfileItem&gt; | 직접 하는 활동 |
+| `preferences` | array&lt;ProfileItem&gt; | 상품 속성 선호 |
+| `lifestyle` | array&lt;ProfileItem&gt; | 생활 맥락 |
+| `wants` | array&lt;ProfileItem&gt; | 갖고 싶다고 말한 것 |
+| `unaffordable` | array&lt;ProfileItem&gt; | 갖고 싶지만 사지 않은 것 |
+| `consumables` | array&lt;ProfileItem&gt; | 떨어지면 다시 사는 것 |
+| `owned` | array&lt;ProfileItem&gt; | 이미 갖고 있는 것 |
+| `dislikes` | array&lt;ProfileItem&gt; | 싫어하는 것 |
+| `constraints` | array&lt;ProfileItem&gt; | 알레르기·사이즈 등 불가 조건 |
+| `axes` | array&lt;string&gt; | 사용자가 직접 밝힌 판단 기준. 최대 3개 |
+
+`POST /v1/chat/sessions/{sessionId}/close`의 최상위 `summary`는 `profile.summary`와 같은 값이다. 두 위치에 모두 두어야 하는지는 아직 확정되지 않았으며, 현재 계약에서는 하위 호환을 위해 둘 다 반환한다.
+
+10개 취향 배열의 의미와 추천 역할은 다음과 같다.
 
 | 배열 | 정의 | 역할 |
 |---|---|---|
@@ -515,9 +544,9 @@ sequenceDiagram
 | `confidence` | number | 0.0~1.0 |
 | `linkRole` | string | `query`(검색) · `filter`(배제) · `weight`(가중) |
 | `visibility` | string | `private` · `friends` · `public` |
-| `intentType` | string | `need` · `want` · `both` |
+| `intentType` | string 또는 null | `need` · `want` · `both`. `dislikes`·`owned`·`constraints`처럼 의도 구분이 없는 항목은 `null` |
 | `deferralSignal` | boolean | 보류된 욕구인지 여부 |
-| `deferralReason` | string 또는 null | 조건부 필수. `deferralSignal`이 참일 때 `justification` · `price` · `timing` |
+| `deferralReason` | string | 조건부 필수. `deferralSignal`이 참일 때만 포함하며 `justification` · `price` · `timing` 중 하나 |
 | `evidence` | string | 발화에서 잘라낸 근거 조각. 최대 40자 |
 | `taxonomyPath` | array&lt;string&gt; 또는 null | 택소노미 매핑 결과. 매핑 실패는 오류가 아니며 `null`로 둔다 |
 | `firstSeenAt` | string(ISO8601) | 최초 관측 시각 |
@@ -553,22 +582,30 @@ sequenceDiagram
 - 3개 고정이 아니라 최대 3개다. 대화가 짧게 끝나면 조건을 만족하는 항목이 3개에 미치지 못할 수 있다. 개수를 채우려고 확신도가 낮은 항목을 올리지 않는다.
 - 키워드는 사용자에게 보이는 값이고, 검색에 쓰는 항목과 범위가 다르다. 검색은 `linkRole`이 `query`인 항목 전체를 쓰며 `visibility`와 무관하다.
 
-### 추천 공통 응답
+### `RecommendationResult` 객체 (추천 공통 응답)
 
-추출 결과 조회와 추천 리스트 재생성은 동일한 추천 결과 구조를 사용한다. 각 API의 성공 응답에서는 아래의 `items`와 `item` 필드를 함께 참조한다.
+추출 결과 조회와 추천 리스트 재생성은 동일한 `RecommendationResult` 구조를 사용한다.
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | `recommendationId` | string | 피드백 수집 시 참조하는 리스트 식별자 |
 | `generatedAt` | string(ISO8601) | 생성 시각 |
 | `mode` | string | `self` 또는 `gift` |
-| `priceRange` | object 또는 null | 목록의 가격 분포. 결과가 없으면 `null` |
-| `items` | array&lt;item&gt; | 한 모드의 추천 목록. 최소 0개, 기본 최대 20개 |
+| `priceRange` | PriceRange 또는 null | 목록의 가격 분포. 결과가 없으면 `null` |
+| `items` | array&lt;RecommendedItem&gt; | 한 모드의 추천 목록. 최소 0개, 기본 최대 20개 |
 | `emptyReason` | string 또는 null | `items`가 비었을 때의 원인 |
-| `suggestion` | string 또는 null | 조건부 필수. 결과 없음 화면에서 안내할 행동 |
-| `funnel` | object | 단계별 잔존 후보 수 |
+| `suggestion` | string | 조건부 필수. `items`가 비고 안내할 행동이 있을 때만 반환 |
+| `funnel` | RecommendationFunnel | 단계별 잔존 후보 수 |
 
-#### `item` 객체
+#### `PriceRange` 객체
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `min` | integer | 목록의 최저 가격(원) |
+| `max` | integer | 목록의 최고 가격(원) |
+| `currency` | string | 현재 `KRW` 고정 |
+
+#### `RecommendedItem` 객체
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
@@ -582,10 +619,37 @@ sequenceDiagram
 | `rank` | integer | 0부터 시작하는 순위 |
 | `score` | number | 모드별 최종 스코어 |
 | `reason` | string | 이 사람과 이 상품이 어울리는 이유. 상품마다 새로 쓰지 않고, 같은 검색 쿼리에 걸린 상품은 같은 문장을 공유한다 |
-| `matchedSignals` | array&lt;object&gt; | 이 상품이 걸린 취향 신호 |
-| `ranking` | object | 스코어 인자와 랭커 버전 |
+| `matchedSignals` | array&lt;MatchedSignal&gt; | 이 상품이 걸린 취향 신호 |
+| `ranking` | RankingBreakdown | 스코어 인자와 랭커 버전 |
 
-`matchedSignals`의 각 항목은 `field`, `value`, `label`, `tasteNodeId`, `via`, `similarity`, `contribution`을 가진다. `gift` 모드에서는 `value`가 항상 `null`이다.
+#### `MatchedSignal` 객체
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `field` | string | `TasteProfile`의 10개 취향 배열 이름 중 하나 |
+| `value` | string 또는 null | 원본 취향 값. `gift` 모드에서는 항상 `null` |
+| `label` | string 또는 null | 친구에게 공개할 택소노미 라벨. `gift` 모드에서 `value`를 대신한다 |
+| `tasteNodeId` | string 또는 null | 매핑된 취향 노드 식별자 |
+| `via` | string | `vector_content` · `vector_usage` · `vector_gift` · `taxonomy` · `feedback` |
+| `similarity` | number 또는 null | 벡터 검색이면 코사인 유사도, 벡터 검색이 아니면 `null` |
+| `contribution` | number | 최종 점수 기여도 |
+
+#### `RankingBreakdown` 객체
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `mode` | string | `self` 또는 `gift` |
+| `factors` | object&lt;string, number&gt; | 스코어 인자 이름과 값. `self`는 `needSignal`·`practicality`·`cycleFit`, `gift`는 `wantSignal`·`deferralWeight`·`giftability`를 사용 |
+| `rankerVersion` | string | 랭커 규칙·가중치 버전 |
+
+#### `RecommendationFunnel` 객체
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `retrieved` | integer | 최초 검색 후보 수 |
+| `afterHardFilter` | integer | 제외 조건과 `constraints` 적용 후 후보 수 |
+| `afterScoreFloor` | integer | 최소 점수 적용 후 후보 수 |
+| `returned` | integer | 최종 반환 상품 수 |
 
 ```json
 {
@@ -660,6 +724,8 @@ sequenceDiagram
 | `requestId` | string | 로그 추적용 요청 식별자 |
 | `details` | object 또는 null | 세부 원인과 제한값. 추가 정보가 없으면 `null` |
 
+`details`의 내부 필드는 오류 코드마다 달라지는 확장 영역이다. 현재 공통 타입은 JSON object로만 정해졌고 오류 코드별 하위 스키마는 미확정이다.
+
 ```json
 {
   "code": "LLM_UNAVAILABLE",
@@ -680,12 +746,13 @@ sequenceDiagram
 | `404` | `JOB_NOT_FOUND` | 리스트 생성 잡 ID 없음 또는 보관 기간 경과 | false |
 | `404` | `RECOMMENDATION_NOT_FOUND` | 피드백 대상 리스트 없음 | false |
 | `409` | `SESSION_CLOSED` | 이미 종료된 세션에 메시지 전송 | false |
-| `422` | `PROFILE_TOO_SPARSE` | 추천에 필요한 최소 신호 부족 | false |
+| `422` | `PROFILE_TOO_SPARSE` | 최대 사이클 전 수동 종료 등, 입력 계약상 최소 신호가 반드시 필요한 경로에서만 사용. `MAX_CYCLES` close와 리스트 잡 등록에는 사용하지 않음 | false |
 | `429` | `RATE_LIMITED` | 호출 한도 초과 | true |
 | `500` | `INTERNAL_ERROR` | 그 외 서버 오류 | true |
 | `502` | `LLM_UNAVAILABLE` | LLM API 호출 실패 | true |
 | `502` | `EMBEDDING_UNAVAILABLE` | 임베딩 API 호출 실패 | true |
 | `503` | `CATALOG_UNAVAILABLE` | 카탈로그 DB 접근 실패 | true |
+| `504` | `SUMMARY_TIMEOUT` | 요약문 생성 타임아웃. 부분 실패 정책을 적용하지 못한 예외 경로 | false |
 
 `RECOMMENDATION_FAILED`는 HTTP 오류 코드가 아니다. 리스트 생성 잡의 결과 상태이므로 `GET /v1/recommendations/jobs/{jobId}`의 `200` 응답 안에 `status: "failed"`와 함께 담긴다.
 
@@ -749,6 +816,14 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 | `dependencies` | object | 필수 의존성별 상태. 현재는 카탈로그 DB만 포함 |
 | `catalog` | object | 카탈로그 규모와 마지막 배치 시각 |
 
+`dependencies`와 `catalog`의 하위 타입은 다음과 같다.
+
+| 경로 | 타입 | 설명 |
+|---|---|---|
+| `dependencies.catalogDb` | string | 정상 상태에서는 `ok` |
+| `catalog.totalProducts` | integer | 현재 검색 가능한 카탈로그 상품 수 |
+| `catalog.lastBatchAt` | string(ISO8601) | 마지막 카탈로그 배치 완료 시각 |
+
 ### 2. 대화 세션 생성
 
 `POST /v1/chat/sessions` · 기능 2 취향 대화
@@ -761,7 +836,15 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 |---|---|---|
 | `userId` | string | 백엔드가 발급한 사용자 식별자. AI Server는 이 값을 검증하지 않는다 |
 | `existingProfile` | TasteProfile 또는 null | 재대화면 기존 프로필을 주입한다. 첫 대화면 `null` |
-| `onboarding` | object 또는 null | `seedCategories`, `excludeCategories`, `constraints`를 포함한다 |
+| `onboarding` | OnboardingInput 또는 null | `seedCategories`, `excludeCategories`, `constraints`를 포함한다 |
+
+`OnboardingInput`의 하위 필드는 모두 필수이며 값이 없으면 빈 배열을 보낸다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `seedCategories` | array&lt;string&gt; | 첫 질문 선택에 사용할 관심 카테고리 시드 |
+| `excludeCategories` | array&lt;string&gt; | 추천에서 제외할 카테고리 |
+| `constraints` | array&lt;string&gt; | 알레르기·사이즈 등 불가 조건 |
 
 ```json
 {
@@ -783,7 +866,7 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 |---|---|---|
 | `sessionId` | string | 이후 턴 전송과 종료에 사용하는 세션 식별자 |
 | `greeting` | string | 화면에 먼저 표시할 첫 발화 |
-| `maxTurns` | integer | 이 세션의 최대 턴 수. 현재 20 |
+| `maxTurns` | integer | 호환성을 위해 유지하는 필드명. 사용자 입력 기준 최대 대화 사이클 수이며 현재 20 |
 
 ```json
 {
@@ -800,10 +883,10 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 | 저장소 | Redis (`key = sessionId`) |
 | 유휴 TTL | 30분 |
 | 최대 수명 | 2시간 |
-| 최대 턴 수 | 20턴 |
-| 유지하는 원문 | 20턴 전량 누적. 창을 잘라내지 않는다 |
+| 최대 대화 사이클 | 20개 = 사용자 20회 + AI 20회, 총 40개 발화 |
+| 유지하는 원문 | 최대 20개 대화 사이클 전량 누적. 창을 잘라내지 않는다 |
 | 정정 대화 | 세션당 1회. 별도 턴 예산을 사용한다 |
-| 원문 삭제 시점 | 프로필 확정 요청 시점. 확정 없이 TTL이 만료되면 그때 삭제 |
+| 원문 삭제 시점 | 확인 화면에서 사용자가 프로필을 승인하고 리스트 잡을 등록한 시점. 미승인 세션은 TTL 삭제 |
 
 #### 오류 응답
 
@@ -837,8 +920,23 @@ Spring Backend, 배포 플랫폼 또는 모니터링 시스템이 FastAPI 프로
 | 이벤트 | 페이로드 | 내용 |
 |---|---|---|
 | `token` | `{"text": "..."}` | 사용자에게 보일 텍스트 조각 |
-| `done` | `{"turn": 3, "maxTurns": 20, "canClose": false, "itemCount": 4}` | 턴 종료. `canClose`로 종료 가능 여부 전달 |
+| `done` | `{"turn": 3, "maxTurns": 20, "canClose": false, "itemCount": 4}` | 사이클 종료. `turn`은 처리한 사용자 입력 수이며 `canClose`로 종료 가능 여부 전달 |
 | `error` | 공통 오류 응답 | 스트림 도중 실패 |
+
+이벤트 페이로드 타입은 다음과 같다.
+
+| 이벤트 | 필드 | 타입 | 설명 |
+|---|---|---|---|
+| `token` | `text` | string | 사용자에게 보일 텍스트 조각 |
+| `done` | `turn` | integer | 처리 완료한 사용자 입력 수 |
+| `done` | `maxTurns` | integer | 최대 대화 사이클 수. 현재 20 |
+| `done` | `canClose` | boolean | 현재 상태로 프로필 확정이 가능한지 |
+| `done` | `itemCount` | integer | 누적된 `ProfileItem` 수 |
+| `done` | `inputLocked` | boolean | 조건부. 최대 사이클 도달로 추가 입력이 잠겼는지 |
+| `done` | `completionReason` | string | 조건부. `SUFFICIENT` · `USER_EXIT` · `MAX_CYCLES` |
+| `done` | `profileCompleteness` | string | 조건부. `sufficient` 또는 `partial` |
+| `done` | `lastTurnExtractionFailed` | boolean | 조건부. 마지막 턴 추출이 실패했는지 |
+| `error` | 전체 페이로드 | ErrorResponse | 공통 오류 응답 객체 |
 
 ```text
 event: token
@@ -851,9 +949,9 @@ event: done
 data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 ```
 
-#### 한 턴을 처리하는 두 호출
+#### 한 대화 사이클을 처리하는 두 호출
 
-턴 하나는 모델 호출 두 번으로 처리된다. 스트림에 실리는 것은 앞의 하나뿐이다.
+대화 사이클 하나는 모델 호출 두 번으로 처리된다. 스트림에 실리는 것은 앞의 하나뿐이다.
 
 | 호출 | 출력 | 사용자 대기 |
 |---|---|---|
@@ -882,21 +980,58 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 }
 ```
 
-| 키 | 규칙 |
-|---|---|
-| `value` | 사용자 어휘 그대로. 물건 이름을 쪼개지 않는다 |
-| `field` | `TasteProfile`의 10개 배열 중 하나 |
-| `confidence` | 0.0~1.0. 분명히 말했으면 0.8 이상 |
-| `evidence` | 발화에서 잘라낸 조각, 최대 40자 |
-| `intent`·`defer`·`urgency` | 문장 구조가 분명할 때만 채운다. `none`이면 서버가 `field` 기본값으로 메운다 |
-| `axes` | 사용자가 스스로 밝힌 판단 기준 |
-| `drop` | 사용자가 정정해 무효가 된 기존 항목. `{ "value": ..., "field": ..., "action": "remove" 또는 "lower" }` 형태이며, `lower`는 항목을 남기고 확신도만 내린다 |
+델타 최상위 타입은 다음과 같다.
+
+| 키 | 타입 | 규칙 |
+|---|---|---|
+| `items` | array&lt;ExtractionItem&gt; | 이번 턴에서 새로 파악하거나 갱신한 항목. 최대 3개 |
+| `axes` | array&lt;string&gt; | 사용자가 스스로 밝힌 판단 기준 |
+| `drop` | array&lt;DropInstruction&gt; | 사용자가 정정해 무효 또는 약화한 기존 항목 |
+
+`ExtractionItem` 타입은 다음과 같다.
+
+| 필드 | 타입 | 규칙 |
+|---|---|---|
+| `value` | string | 사용자 어휘 그대로. 물건 이름을 쪼개지 않는다 |
+| `field` | string | `TasteProfile`의 10개 배열 중 하나 |
+| `confidence` | number | 0.0~1.0. 분명히 말했으면 0.8 이상 |
+| `evidence` | string | 발화에서 잘라낸 조각. 최대 40자 |
+| `intent` | string | `need` · `want` · `both` · `none` |
+| `defer` | string | `price` · `justification` · `timing` · `none` |
+| `urgency` | string | `soon` · `later` · `none` |
+
+`DropInstruction` 타입은 다음과 같다.
+
+| 필드 | 타입 | 규칙 |
+|---|---|---|
+| `value` | string | 정정할 기존 항목 값 |
+| `field` | string | 해당 항목이 속한 `TasteProfile` 배열 이름 |
+| `action` | string | `remove` 또는 `lower`. `lower`는 항목을 남기고 확신도만 내린다 |
+
+현재 프로토타입 `chat/schema.py`의 추출 스키마는 `drop`을 `array<string>`으로 구현했지만, 문자열만으로는 `remove`와 `lower`를 구분할 수 없다. 이 문서는 `array<DropInstruction>`을 최종 계약으로 정하며 구현 단계에서 프로토타입을 맞춰야 한다.
 
 `drop`의 `lower`는 정정 대화에서 주로 쓴다. 사용자가 "틀렸다"고 말한 것과 "그 정도는 아니다"라고 말한 것을 같게 처리하면 항목이 과하게 지워진다. 확신도 조정 폭은 피드백 수집의 `confidenceChange`와 같은 값을 쓴다.
 
 `drop`으로 처리된 항목은 `items` 상한 12개를 넘어 방출할 때 우선 대상이 된다. 사용자가 방금 아니라고 말한 항목보다 오래된 항목이 먼저 밀려나면 정정이 반영되지 않는다.
 
-한 턴에 `items` 3개를 넘기지 않는다. 델타는 서버가 병합·정정한 뒤 Redis에 반영하고 원본은 버린다. 추출 호출이 실패하면 그 턴은 빈 델타로 넘어가고 대화는 끊기지 않는다. 델타는 SSE에 실리지 않으므로 프론트엔드는 파싱 책임을 지지 않는다.
+한 대화 사이클에 `items` 3개를 넘기지 않는다. 델타는 서버가 병합·정정한 뒤 Redis에 반영하고 원본은 버린다. 추출 호출이 실패하면 그 사이클은 빈 델타로 넘어가고 대화는 끊기지 않는다. 델타는 SSE에 실리지 않으므로 프론트엔드는 파싱 책임을 지지 않는다.
+
+#### 20번째 사용자 입력의 강제 종료
+
+20번째 입력은 받지 않고 끊는 것이 아니다. 응답 스트림과 추출·병합을 모두 완료한 뒤 다음 `done` 이벤트를 보낸다.
+
+```text
+event: done
+data: {"turn":20,"maxTurns":20,"canClose":true,"inputLocked":true,
+       "completionReason":"MAX_CYCLES","profileCompleteness":"partial",
+       "lastTurnExtractionFailed":false}
+```
+
+- 프론트엔드는 입력창을 잠그고 `분석이 완료됐어요`를 표시한 뒤 `/close`를 호출한다.
+- `profileCompleteness=partial`은 수집 스키마가 덜 채워졌다는 뜻이지 처리 실패가 아니다. UI에서 “모든 취향을 충분히 파악했다”고 표현하지 않는다.
+- 마지막 추출이 실패하면 기존 누적 State로 확정하고 `lastTurnExtractionFailed=true`를 남긴다.
+- 20번째 처리 후의 21번째 메시지는 `409 SESSION_CLOSED`로 거절한다.
+- 최대 사이클 도달에 의한 `/close`는 신호 부족을 이유로 `422`를 반환하지 않고 현재까지의 값으로 프로필을 만든다.
 
 #### 오류 응답
 
@@ -941,6 +1076,9 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `summary` | string 또는 null | 친구에게 보이는 요약문. 생성에 실패하면 `null` |
 | `keywords` | ProfileKeywords | 확인 화면에 표시할 대표 키워드 |
 | `correctionAvailable` | boolean | 정정 대화를 아직 쓸 수 있는지 여부 |
+| `completionReason` | string | `SUFFICIENT`, `USER_EXIT`, `MAX_CYCLES` 중 종료 사유 |
+| `profileCompleteness` | string | `sufficient` 또는 `partial` |
+| `missingSignals` | array&lt;string&gt; | 선택. 부족한 신호 종류이며 빈 배열일 수 있음 |
 
 ```json
 {
@@ -950,7 +1088,10 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
     "taste": ["핸드드립", "가벼운 장비"],
     "interest": ["캠핑", "티타늄 머그컵"]
   },
-  "correctionAvailable": true
+  "correctionAvailable": true,
+  "completionReason": "MAX_CYCLES",
+  "profileCompleteness": "partial",
+  "missingSignals": ["dislikes"]
 }
 ```
 
@@ -964,7 +1105,7 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 |---|---|---|
 | `404` | `SESSION_NOT_FOUND` | 세션 없음 또는 만료 |
 | `409` | `SESSION_CLOSED` | 이미 확정 요청이 처리된 세션 |
-| `422` | `PROFILE_TOO_SPARSE` | 취향 항목이 최소 개수에 미달. 대화를 더 유도해야 함 |
+| `422` | `PROFILE_TOO_SPARSE` | 20개 대화 사이클 전 사용자가 수동 종료를 요청했고 프로필 항목이 0개인 경우만 사용. `MAX_CYCLES` 종료에는 반환하지 않음 |
 | `504` | `SUMMARY_TIMEOUT` | 요약문 생성이 타임아웃. 재시도 대상이 아니며 `200` + `summary: null`로 처리하는 것이 기본이다 |
 
 ### 6. 프로필 확정 승인 및 리스트 생성 등록
@@ -980,7 +1121,7 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `userId` | string | 백엔드가 발급한 사용자 식별자 |
 | `sessionId` | string 또는 null | 확정 대상 세션. 원문 삭제에 사용한다. 이미 만료된 세션이면 `null` |
 | `profile` | TasteProfile | 사용자가 승인한 프로필 |
-| `feedbackSummary` | object 또는 null | 선택. 누적된 피드백 요약 |
+| `feedbackSummary` | FeedbackSummary 또는 null | 선택. 누적된 피드백 요약 |
 
 ```json
 {
@@ -1000,7 +1141,7 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `jobId` | string | 결과 조회에 사용하는 잡 식별자 |
 | `status` | string | 등록 직후에는 `pending` |
 | `pollAfterMs` | integer | 다음 폴링까지 대기할 시간 |
-| `estimatedMs` | integer | 예상 총 소요 시간. 값은 측정 후 확정 |
+| `estimatedMs` | integer 또는 null | 예상 총 소요 시간. 아직 측정값이 없으면 `null` |
 
 ```json
 { "jobId": "j_9c4d", "status": "pending", "pollAfterMs": 1000, "estimatedMs": null }
@@ -1013,7 +1154,8 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | HTTP | `code` | 발생 조건 |
 |---|---|---|
 | `400` | `INVALID_REQUEST` | 프로필 스키마 위반 |
-| `422` | `PROFILE_TOO_SPARSE` | 검색용 항목이 최소 개수에 미달 |
+
+검색용 항목이 없어도 불완전 프로필을 `422`로 되돌리지 않고 잡을 등록한다. worker는 빈 추천 결과와 `emptyReason: NO_PROFILE_SIGNAL`로 정상 완료한다.
 
 ### 6-1. 리스트 생성 결과 조회
 
@@ -1035,6 +1177,32 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `running` | `progress`, `pollAfterMs` |
 | `succeeded` | `lists` |
 | `failed` | `error` |
+
+공통 필드와 상태별 필드 타입은 다음과 같다.
+
+| 필드 | 타입 | 반환 조건 | 설명 |
+|---|---|---|---|
+| `jobId` | string | 항상 | 조회한 잡 식별자 |
+| `status` | string | 항상 | `pending` · `running` · `succeeded` · `failed` |
+| `pollAfterMs` | integer | `pending`, `running` | 다음 폴링까지 대기할 시간 |
+| `progress` | number | `running` | 0.0~1.0 진행률 |
+| `lists` | RecommendationLists | `succeeded` | `self`와 `gift` 추천 결과 |
+| `error` | JobError | `failed` | 잡 처리 실패 정보 |
+
+`RecommendationLists`는 키가 고정된 객체다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `self` | RecommendationResult | 본인용 추천 공통 응답 |
+| `gift` | RecommendationResult | 친구용 추천 공통 응답 |
+
+`JobError` 타입은 다음과 같다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `code` | string | 현재 `RECOMMENDATION_FAILED` |
+| `message` | string | 실패 설명 |
+| `retryable` | boolean | 같은 프로필로 잡을 다시 등록할 수 있는지 |
 
 ```json
 {
@@ -1084,8 +1252,18 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `profile` | TasteProfile | 백엔드가 저장한 프로필 전체 |
 | `excludeCategories` | array&lt;string&gt; | 선택. 사용자가 설정한 제외 카테고리 |
 | `excludeProductIds` | array&lt;string&gt; | 선택. 피드백으로 누적된 제외 상품 |
-| `feedbackSummary` | object | 선택. `likedProductIds`, `dislikedProductIds`, `alreadyHaveProductIds`, `hiddenProductIds`, `dislikedSignals` |
+| `feedbackSummary` | FeedbackSummary | 선택. 누적된 피드백 요약 |
 | `limit` | integer | 선택. 기본 20. 화면 노출 개수가 아니라 저장할 개수 |
+
+`FeedbackSummary`가 포함되면 아래 다섯 배열을 모두 보내며 값이 없으면 빈 배열을 사용한다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `likedProductIds` | array&lt;string&gt; | 좋아요를 받은 상품 ID |
+| `dislikedProductIds` | array&lt;string&gt; | 싫어요를 받은 상품 ID |
+| `alreadyHaveProductIds` | array&lt;string&gt; | 이미 보유한 상품 ID |
+| `hiddenProductIds` | array&lt;string&gt; | 숨김 처리한 상품 ID |
+| `dislikedSignals` | array&lt;string&gt; | 부정 피드백이 누적된 취향 항목 값 |
 
 ```json
 {
@@ -1133,7 +1311,15 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 |---|---|---|
 | `productId` | string | 반응 대상 상품 |
 | `action` | string | `like` · `dislike` · `already_have` · `hidden` · `purchased` · `gift_satisfied` · `gift_unsatisfied` |
-| `matchedSignals` | array&lt;object&gt; | 선택. 귀인 대상을 좁히기 위한 신호. 생략하면 상품 단위로만 반영 |
+| `matchedSignals` | array&lt;FeedbackMatchedSignal&gt; | 선택. 귀인 대상을 좁히기 위한 신호. 생략하면 상품 단위로만 반영 |
+
+`FeedbackMatchedSignal`은 추천 응답의 `MatchedSignal` 전체가 아니라 귀인에 필요한 최소 필드만 받는다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `field` | string | `TasteProfile`의 10개 취향 배열 이름 중 하나 |
+| `value` | string | 귀인 대상인 원본 취향 값 |
+| `tasteNodeId` | string 또는 null | 매핑된 취향 노드 식별자 |
 
 ```json
 {
@@ -1151,7 +1337,19 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 |---|---|---|
 | `accepted` | boolean | 피드백 수용 여부 |
 | `appliedToRanking` | boolean | 다음 리스트 생성의 순위 보정에 반영되는지 |
-| `effects` | array&lt;object&gt; | 백엔드가 프로필과 제외 목록에 적용할 변경 |
+| `effects` | array&lt;FeedbackEffect&gt; | 백엔드가 프로필과 제외 목록에 적용할 변경 |
+
+`FeedbackEffect`는 `target`에 따라 필드가 달라지는 tagged union이다.
+
+| 필드 | 타입 | 반환 조건 | 설명 |
+|---|---|---|---|
+| `target` | string | 항상 | `product` 또는 `profile_item` |
+| `productId` | string | `target=product` | 변경할 상품 ID |
+| `value` | string | `target=profile_item` | 변경할 취향 항목 값 |
+| `change` | string | 항상 | 적용할 변경 명령 |
+| `confidenceChange` | number | `target=profile_item`에서 필요할 때 | 확신도 증감량 |
+
+현재 확정된 `change` 값은 `exclude`와 `move_to_owned`뿐이다. 반복 `dislike`처럼 확신도를 낮추는 경우의 `change` 열거형과 `confidenceChange` 조정 폭은 아직 미확정이다.
 
 ```json
 {
@@ -1195,7 +1393,16 @@ data: {"turn":3,"maxTurns":20,"canClose":false,"itemCount":4}
 | `totalProducts` | integer | 카탈로그 상품 수 |
 | `totalNodes` | integer | 취향 노드 수 |
 | `nodeCoverage` | number | 상품이 충분한 노드의 비율 |
-| `gaps` | array&lt;object&gt; | 보강이 필요한 노드. `nodeId`, `productCount`, `bandsCovered`, `priority` |
+| `gaps` | array&lt;CoverageGap&gt; | 보강이 필요한 노드 |
+
+`CoverageGap` 타입은 다음과 같다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `nodeId` | string | 취향 노드 식별자 |
+| `productCount` | integer | 노드에 연결된 상품 수 |
+| `bandsCovered` | integer | 상품이 존재하는 가격대 구간 수 |
+| `priority` | string | 수집 우선순위. 예시에 `high`, `medium`이 있으나 전체 허용값은 아직 미확정 |
 
 ```json
 {
@@ -1296,6 +1503,12 @@ curl -X POST https://ai.needu.internal/v1/recommendations/r_5f6g/feedback \
 
 | 항목 | 확정 시점 |
 |---|---|
+| `TasteProfile.summary`와 `close.summary` 중 최종 단일 위치 | 백엔드 DTO 확정 시. 현재는 같은 값을 두 위치에 모두 반환 |
+| `ErrorResponse.details`의 오류 코드별 하위 스키마 | 각 오류의 제한값·검증 정보가 정해질 때 |
+| 결과 없음 `suggestion`의 전체 열거형 | 결과 없음 화면 행동 정의 시. 현재 예시는 `MORE_CONVERSATION`뿐 |
+| `FeedbackEffect.change`의 전체 열거형 | 피드백 반영 명령 설계 시. 현재 `exclude`, `move_to_owned`만 확정 |
+| 반복 `dislike`의 `confidenceChange` 조정 폭 | 피드백 누적 후 |
+| `CoverageGap.priority`의 전체 열거형 | 카탈로그 수집 우선순위 정책 확정 시. 현재 예시는 `high`, `medium` |
 | LLM·임베딩 모델 선정 | 단계 2 추론 성능 최적화 |
 | 취향 택소노미 사전 작성 범위 | 카탈로그 초기 수집과 함께 |
 | 카탈로그 초기 수집 규모와 신선도 주기 | 카탈로그 배치 설계 |
