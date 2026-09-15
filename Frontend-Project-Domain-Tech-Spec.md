@@ -1,0 +1,1 @@
+Frontend Project Domain Tech Spec
