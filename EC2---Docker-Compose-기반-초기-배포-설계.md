@@ -599,11 +599,17 @@ Need U가 하는 일은 하나다.
 
 이 네 단계가 끊기지 않고 돌아가면 V1은 성공이고, 하나라도 막히면 V1은 실패다. 인프라 설계 기준은 이 문장이다.
 
-이 네 단계를 가장 적은 관리 포인트로, 가장 적은 돈으로 돌아가게 한다.
+이 네 단계를 가장 적은 관리 포인트로, 가장 적은 비용으로 돌아가게 한다.
 
-V1 예상 Peak는 약 0.16 RPS(규모 정의 문서). 이 숫자에서 ALB, 다중 AZ, 관리형 DB, Custom VPC, S3+CloudFront는 “더 좋은 것”이지 “지금 필요한 것”이 아니다. 필요 없는 것을 걷어내면 Default VPC Public Subnet의 EC2 한 대가 남는다.
+V1 예상 Peak는 약 0.16 RPS이다. 이 숫자에서 ALB, 다중 AZ, 관리형 DB, Custom VPC, S3 + CloudFront는 "더 좋은 것"이지 "지금 필요한 것"이 아니다.
 
-다만 AI 기능에서 상품 임베딩을 저장하고 검색하기 위해 PostgreSQL + pgvector가 추가된다. V1에서는 이 Database 역시 별도 RDS나 별도 EC2로 분리하지 않고 Application EC2에 함께 구성한다.
+필요하지 않은 구성을 선제적으로 추가하지 않고 Default VPC의 Public Subnet에 EC2 한 대를 구성한다.
+
+다만 AI 기능을 위해 별도의 AI Server가 필요하다. V1에서는 AI Server를 별도 EC2로 분리하지 않고 기존 Application EC2에서 Docker Container로 실행한다.
+
+V1의 AI Server는 FastAPI 기반으로 구성하며, AI 모델 자체를 EC2에 배포하지 않는다. 외부 LLM 및 Embedding API를 호출하는 방식으로 동작한다.
+
+또한 AI 상품 임베딩을 저장하고 검색하기 위해 PostgreSQL + pgvector를 추가한다. V1에서는 이 Database 역시 별도 RDS나 별도 EC2로 분리하지 않고 Application EC2에 함께 구성한다.
 
 <a id="final-architecture"></a>
 ## 아키텍처 최종
@@ -635,58 +641,67 @@ Security Group: 443 (+ 조건부 80, 22)
 
 ├─ Docker Compose
 
-│ ├─ Spring Boot (ECR 이미지, 외부 LLM API 직접 호출)
+│ ├─ Spring Boot Backend
 
-│ └─ Redis (공식 이미지, 볼륨 없음)
+│ ├─ AI Server (FastAPI)
+
+│ └─ Redis
 
 │
 
 ├─ MySQL (Host Process)
 
-│ └─ 데이터 디렉터리 → EBS
-
 │
 
 └─ PostgreSQL (Host Process)
 
-    └─ pgvector
+└─ pgvector
 
-       └─ AI 상품 임베딩 저장 및 검색
+  └─ AI 상품 임베딩 저장 및 검색
 
 ```
 
-V1에는 별도 AI 서버 프로세스가 없다. AI 대화와 분석은 Backend가 외부 LLM API를 호출하고, 상품 임베딩 검색은 PostgreSQL + pgvector를 이용한다.
+V1에서는 AI Server가 별도 Repository에서 관리된다.
+
+AI Server는 외부 LLM 및 Embedding API를 호출하고, PostgreSQL + pgvector를 이용하여 상품 임베딩을 저장·검색한다.
+
+Backend는 AI Server의 API를 호출하여 AI 기능을 사용한다.
 
 <a id="summary"></a>
 ## 한 장 요약
 
 | 항목 | V1 결정 |
 | --- | --- |
-| 클라우드 | AWS Paid Plan (크레딧 $200까지는 Free와 동일, 서비스 제한 없음) |
-| 컴퓨팅 | t3.medium × 1 (2 vCPU, 4 GiB). 초기 V1 Resource Budget을 기준으로 사용 |
-| 네트워크 | Default VPC + Public Subnet + Elastic IP. Custom VPC / Private / NAT / ALB 없음 |
+| 클라우드 | AWS Paid Plan |
+| 컴퓨팅 | t3.medium × 1 |
+| 네트워크 | Default VPC + Public Subnet + Elastic IP |
 | DNS | Route 53 |
-| 진입점 | Host Nginx :443. FE 정적 파일 + /api 리버스 프록시. 동일 Origin |
-| 앱 | Spring Boot Docker (ECR, 태그 = Git SHA. latest 금지) |
-| 캐시 | Redis Docker, 볼륨 없음 (휘발 = 정상) |
-| 일반 DB | MySQL Host Process. 데이터 디렉터리 EBS 마운트 |
-| AI DB | PostgreSQL Host Process + pgvector. 상품 임베딩 저장 및 검색 |
-| 시크릿 | 이미지에 굽지 않음. .env / GitHub Actions Secrets → 컨테이너 env |
-| 재시작 | Compose restart: unless-stopped (OOM·크래시 복구. 의도적 stop은 재기동하지 않음) |
-| 배포 | 주 2회, 새벽 04:00, 계획 중단. 롤백 = 이전 이미지 태그 |
-| IAM | Root는 긴급 전용. Cloud Admin / AI Developer 최소 권한 분리 |
-| 공개 포트 | 443 (필요 시 80 redirect, 22 관리자 접속). 8080 / 6379 / 3306 / 5432 비공개 |
+| 진입점 | Host Nginx :443 |
+| Frontend | React/Vite dist를 Nginx에서 제공 |
+| Backend | Spring Boot Docker Container |
+| AI Server | FastAPI Docker Container |
+| Cache | Redis Docker Container |
+| 일반 DB | MySQL Host Process |
+| AI DB | PostgreSQL Host Process + pgvector |
+| AI 모델 | 외부 LLM / Embedding API |
+| AI Repository | Backend와 별도 Repository |
+| 배포 | Backend / AI 각각 별도 CI/CD |
+| Secret | 환경변수 및 GitHub Actions Secrets |
+| 재시작 | Compose restart: unless-stopped |
+| 공개 포트 | 443, 필요 시 80, 관리자 접속 시 22 |
+| 내부 포트 | Backend 8080, AI Server 별도 내부 포트, Redis 6379, MySQL 3306, PostgreSQL 5432 |
 
 <a id="ec2"></a>
 ## **EC2**
 
 기준은 **적은 비용으로 빠른 배포**다. 가장 먼저 줄이는 것은 EC2 대수다.
 
-| 구조 | 구성 | 비용 | 운영 복잡도 | 장애 영향 범위 | DB 자원 분리 | Frontend 분리 | V1 적합성 |
+| 구조 | 구성 | 비용 | 운영 복잡도 | 장애 영향 범위 | DB 자원 분리 | AI Server 분리 | V1 적합성 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **1안** | FE + Backend + Redis + MySQL + PostgreSQL + pgvector를 EC2 1대에 구성 | 가장 낮음 | 가장 낮음 | 가장 큼 | 없음 | 없음 | 높음 |
-| **2안** | FE + Backend + Redis + MySQL을 EC2 1대, PostgreSQL + pgvector를 별도 EC2에 구성 | 중간 | 중간 | 중간 | PostgreSQL만 분리 | 없음 | 중간~높음 |
-| **3안** | FE는 S3(+ CloudFront), Backend + Redis + MySQL + PostgreSQL + pgvector는 EC2 1대에 구성 | 추가 Resource 발생 | 낮음~중간 | 낮음~중간 | 없음 | 있음 | 높음 |
+| **1안** | FE + Backend + AI Server + Redis + MySQL + PostgreSQL + pgvector를 EC2 1대에 구성 | 가장 낮음 | 가장 낮음 | 가장 큼 | 없음 | 없음 | 높음 |
+| **2안** | FE + Backend + AI Server + Redis + MySQL을 EC2 1대, PostgreSQL + pgvector를 별도 EC2에 구성 | 중간 | 중간 | 중간 | PostgreSQL만 분리 | 없음 | 중간 |
+| **3안** | Backend + Redis + MySQL + PostgreSQL + pgvector를 EC2 1대, AI Server를 별도 EC2에 구성 | 중간 | 중간 | 중간 | 없음 | AI Server 분리 | 중간 |
+| **4안** | FE는 S3 + CloudFront, 나머지는 EC2 1대 | 추가 Resource 발생 | 낮음~중간 | 낮음~중간 | 없음 | 없음 | 높음 |
 
 ### 1안 - 채택
 
@@ -694,21 +709,31 @@ V1에는 별도 AI 서버 프로세스가 없다. AI 대화와 분석은 Backend
 EC2
 
 ├─ Nginx
-│  └─ React / Vite 정적 파일
+
+│ └─ React / Vite 정적 파일
+
 │
+
 ├─ Backend
+
+├─ AI Server
+
 ├─ Redis
+
 ├─ MySQL
+
 └─ PostgreSQL + pgvector
 ```
 
 - 장점
     - EC2 한 대에 모든 구성요소를 배치하므로 비용과 운영 대상이 최소화된다. Frontend와 Backend를 동일 Origin으로 제공할 수 있어 CORS 및 Cookie 설정도 단순하다.
+    - Backend와 AI Server도 동일 EC2에서 운영하므로 별도 서버 간 네트워크 구성을 추가하지 않아도 된다.
     - MySQL과 PostgreSQL + pgvector를 별도 서버로 관리하지 않아도 되므로 V1의 초기 운영 복잡도를 낮출 수 있다.
-    - 0.16 RPS로 예상되는 V1 규모에서는 다중 서버 구성을 선제적으로 도입하기보다 단일 EC2로 시작하는 것이 적절하다.
+    - V1의 예상 일반 Peak Traffic이 약 0.16 RPS로 낮기 때문에 여러 서버를 선제적으로 구성하기보다 단일 EC2에서 시작한다.
 - 단점
-    - EC2 한 대에 모든 구성요소가 함께 존재하므로 EC2 장애가 발생하면 Frontend, Backend, Redis, MySQL, PostgreSQL + pgvector가 함께 영향을 받는다.
-    - 또한 Spring Boot, Redis, MySQL, PostgreSQL이 CPU·메모리·디스크 등의 호스트 자원을 공유한다.
+    - EC2 한 대에 모든 구성요소가 함께 존재하므로 EC2 장애가 발생하면 Frontend, Backend, AI Server, Redis, MySQL, PostgreSQL + pgvector가 함께 영향을 받는다.
+    - 또한 Spring Boot, FastAPI, Redis, MySQL, PostgreSQL이 CPU·Memory·Disk 등의 호스트 자원을 공유한다.
+    - 특히 AI Server의 처리량이 증가하면 Backend와 Database가 사용할 수 있는 Resource가 감소할 수 있다.
 - 적합성
     - V1의 목표가 최소 비용과 낮은 운영 복잡도인 만큼, 장애 영향 범위가 크다는 한계를 감수하고 단일 EC2 구성을 채택한다.
 
@@ -738,9 +763,12 @@ EC2
 
 ## 용량 - Paid Plan + t3.medium
 
-프리티어(또는 1GB 박스)에 FE·Backend·Nginx·Redis·MySQL·PostgreSQL을 넣으면 메모리가 부족할 수 있다.
+프리티어 또는 1GB 수준의 인스턴스에 FE·Backend·AI Server·Nginx·Redis·MySQL·PostgreSQL을 함께 구성하면 메모리 여유가 부족할 수 있다.
 
-V1은 서비스 제한이 없는 Paid Plan을 고르고, 박스 한 대를 t3.medium(2 vCPU, 4 GiB)으로 둔다.
+따라서 V1은 서비스 제한이 없는 Paid Plan을 사용하고, Application EC2 한 대를 t3.medium으로 구성한다.
+
+t3.medium은 2 vCPU, 4 GiB RAM을 제공한다.
+
 
 | 구성 | 총 vCPU | 총 RAM |
 | --- | --- | --- |
@@ -799,6 +827,8 @@ EC2
 
 ├─ Backend
 
+├─ AI Server
+
 ├─ Redis
 
 ├─ MySQL
@@ -806,17 +836,21 @@ EC2
 └─ PostgreSQL + pgvector
 ```
 
-V1 Peak Traffic은 약 0.16 RPS이므로 DB 성능 때문에 서버를 나눠야 할 단계라고 판단하지 않는다.
+V1 Peak Traffic은 약 0.16 RPS이므로 Database 성능 때문에 서버를 나눠야 할 단계라고 판단하지 않는다.
 
-MySQL과 PostgreSQL + pgvector를 각각 별도 서버로 분리하면 EC2 비용뿐 아니라 SG·모니터링·네트워크 관리 대상도 증가한다.
+MySQL과 PostgreSQL + pgvector를 각각 별도 서버로 분리하면 EC2 비용뿐 아니라 Security Group, 네트워크, 모니터링 등 관리 대상이 증가한다.
 
 V1 목표는 고가용성보다 빠른 배포, 낮은 비용, 낮은 운영 복잡도다.
 
 따라서 두 Database를 동일 EC2에 두고 시작한다.
 
-MySQL은 일반 서비스 데이터를 저장하고, PostgreSQL + pgvector는 AI 상품 임베딩 데이터를 저장하고 검색한다.
+MySQL은 일반 서비스 데이터를 저장한다.
 
-두 Database의 부하가 증가하더라도 먼저 실제 CPU·Memory·Disk I/O 사용량과 Query/Vector Search 성능을 확인한다. 이후 특정 Database가 병목으로 확인되면 해당 Database부터 별도 EC2 또는 RDS로 분리한다.
+PostgreSQL + pgvector는 AI 상품 임베딩 데이터를 저장하고 검색한다.
+
+두 Database의 부하가 증가하더라도 먼저 실제 CPU, Memory, Disk I/O, Query 성능, Vector Search 성능을 확인한다.
+
+이후 특정 Database가 병목으로 확인되면 해당 Database부터 별도 EC2 또는 RDS로 분리한다.
 
 ### DB 데이터 보호
 
@@ -853,6 +887,8 @@ Need U에는 짧게만 살아 있으면 되는 상태가 많다.
 - 상품 원본 정보
 - AI 상품 임베딩은 PostgreSQL + pgvector
 
+AI 상품 임베딩은 PostgreSQL + pgvector에 저장한다.
+
 <a id="pgvector"></a>
 ## PostgreSQL + pgvector를 사용하는 이유
 
@@ -867,7 +903,7 @@ V1에서는 상품 데이터 규모와 Traffic이 작기 때문에 PostgreSQL을
 구조는 다음과 같다.
 
 ```yaml
-AI 분석
+AI Server
 
 ↓
 
@@ -902,26 +938,76 @@ PostgreSQL + pgvector에는 AI 검색에 필요한 Vector 데이터를 저장하
 
 이를 통해 AI 검색용 데이터와 서비스의 정형 데이터를 역할에 따라 구분하면서도 V1에서는 서버를 추가하지 않는다.
 
+## AI Server
+
+### 역할
+
+V1에서도 AI Server는 별도의 애플리케이션으로 운영한다.
+
+AI Server는 FastAPI 기반으로 구성하고 AI Repository에서 별도로 관리한다.
+
+구조는 다음과 같다.
+
+```yaml
+Backend 
+↓
+AI Server (FastAPI)
+   ├─ 외부 LLM API
+   ├─ 외부 Embedding API
+   └─ PostgreSQL + pgvector
+```
+AI Server는 AI 관련 API를 제공하고 Backend는 해당 API를 호출한다.
+
+V1에서는 AI 모델 자체를 EC2에 배포하지 않는다.
+
+외부 LLM 및 Embedding API를 사용한다.
+
+따라서 GPU 서버나 vLLM 실행 환경은 V1에 포함하지 않는다.
+
+### V1 AI Server 실행 방식
+
+AI Server는 Backend와 마찬가지로 Docker Container로 실행한다.
+
+```yaml
+EC2 
+Docker Compose 
+├─ Backend 
+├─ AI Server 
+└─ Redis
+
+```
+
+AI Server는 별도 EC2가 아니라 기존 Application EC2에서 실행한다.
+
+AI Server의 Container가 외부 AI API와 PostgreSQL + pgvector에 접근한다.
+
+
 ## Nginx를 쓰는 이유
 
-사용자를 Spring·Redis·DB에 직접 보내지 않는다. 외부 요청은 Nginx 하나다.
+사용자를 Spring, AI Server, Redis, Database에 직접 보내지 않는다.
+
+외부 요청은 Nginx 하나를 통해 들어온다.
 
 needu.com → React/Vite 정적 파일
 
 /api → Spring Boot
 
-HTTPS·인증서를 한곳에서 처리
+AI Server의 API는 외부에 직접 공개하지 않는다.
 
-8080 / 6379 / 3306 / 5432를 외부에 안 연다.
+Backend가 내부 네트워크를 통해 AI Server를 호출한다.
 
-FE와 API의 외부 창구를 하나로 통일한다.
+HTTPS와 인증서를 Nginx에서 처리한다.
+
+8080, AI Server Port, 6379, 3306, 5432를 외부에 공개하지 않는다.
 
 사용자는 Nginx :443까지만 본다.
 
 <a id="security-group"></a>
 ## 보안 그룹
 
-Security Group은 EC2 ENI를 드나드는 트래픽만 본다. 같은 EC2 안의 Nginx→Backend, Backend→Redis, Backend→MySQL, Backend→PostgreSQL은 ENI를 통과하지 않으므로 SG 대상이 아니다.
+Security Group은 EC2 ENI를 드나드는 트래픽을 관리한다.
+
+같은 EC2 내부의 Nginx → Backend, Backend → AI Server, Backend → Redis, Backend → MySQL, AI Server → PostgreSQL 등의 통신은 EC2 내부 통신이므로 외부 Inbound Rule로 관리하지 않는다.
 
 ### Inbound
 
@@ -931,9 +1017,10 @@ Security Group은 EC2 ENI를 드나드는 트래픽만 본다. 같은 EC2 안의
 | 80 | TCP | 0.0.0.0/0 | 조건부 | HTTP → HTTPS Redirect |
 | 22 | TCP | - | 미사용 | SSM Session Manager 사용 |
 
-8080 / 6379 / 3306 / 5432는 외부에 공개하지 않는다.
+8080 /  AI Server Port / 6379 / 3306 / 5432는 외부에 공개하지 않는다.
 
 - 8080: Backend 내부 포트
+- AI Server Port: FastAPI 내부 Port
 - 6379: Redis
 - 3306: MySQL
 - 5432: PostgreSQL
@@ -949,7 +1036,8 @@ Backend가 다음 외부 서비스에 접근해야 하기 때문이다.
 - Kakao OAuth / API
 - 외부 LLM API
 - 상품 관련 외부 API
-- PostgreSQL + pgvector 자체는 EC2 내부에서 접근
+
+PostgreSQL + pgvector와 Redis는 EC2 내부에서 접근한다.
 
 <a id="containers"></a>
 ## 컨테이너
@@ -971,6 +1059,10 @@ Application EC2 1대
 
 │
 
+├─ AI Server (Docker)
+
+│
+
 ├─ Redis (Docker)
 
 │
@@ -987,28 +1079,31 @@ Application EC2 1대
 
 ```
 
-FE는 컨테이너 대상이 아니다. 빌드 산출물(dist)을 Nginx root 디렉터리에 배치한다.
+FE는 Container 대상이 아니다.
 
-Backend와 Redis는 Docker Compose로 관리한다.
+빌드 산출물(dist)을 Nginx root 디렉터리에 배치한다.
+
+Backend와 AI Server와 Redis는 Docker Compose로 관리한다.
 
 Database는 Compose 밖의 Host Process로 관리한다.
 
-MySQL과 PostgreSQL 모두 영구 데이터를 저장하기 때문에 Database Process와 Container 배포 수명주기를 분리한다.
+MySQL과 PostgreSQL은 영구 데이터를 저장하기 때문에 Database Process와 Application Container의 배포 수명주기를 분리한다.
 
 ## Compose가 관리하는 것 / 안 하는 것
 
 | 구성요소 | Compose 관리 | 비고 |
 | --- | --- | --- |
 | Spring Boot (Backend) | O | network_mode: host, mem_limit: 1536m, restart: unless-stopped |
+| AI Server | O | FastAPI Container |
 | Redis | O | network_mode: host, mem_limit: 256m, 볼륨 없음 |
 | Nginx | X | Host에 직접 설치 |
 | MySQL | X | Host Process, 데이터는 EBS |
 | PostgreSQL + pgvector | X | Host Process, 데이터는 EBS |
 | Frontend | X | dist를 Nginx root에 배치 |
 
-즉 compose.yml의 관리 범위는 재배포 때 갈아끼워도 되는 Backend와 Redis로 한정한다.
+즉 compose.yml의 관리 범위는 재배포 때 교체해도 되는 Backend, AI Server, Redis로 한정한다.
 
-Nginx는 HTTPS 진입점이고, Database는 영구 데이터 저장소이므로 Compose 수명주기와 분리한다.
+Nginx는 HTTPS 진입점이고 Database는 영구 데이터 저장소이므로 Compose 수명주기와 분리한다.
 
 ## Backend Container 환경변수
 
@@ -1070,13 +1165,13 @@ MySQL + PostgreSQL + OS + Nginx + Docker + File Cache
 
 ## 데이터가 컨테이너 재생성에도 안 사라지게
 
-Backend·Redis Container는 새 이미지로 언제든 갈아끼운다.
+Backend, AI Server, Redis Container는 새 Image로 언제든 교체한다.
 
 Database는 애초에 Container가 아니라 Host Process이므로 이 수명주기 밖에 있다.
 
 MySQL과 PostgreSQL의 데이터 디렉터리는 EBS에 저장한다.
 
-Backend·Redis가 재배포되거나 Compose가 재시작되어도 Database Process와 데이터에는 직접적인 영향이 없다.
+Backend 또는 AI Server가 재배포되거나 Compose가 재시작되어도 Database Process와 데이터에는 직접적인 영향을 주지 않는다.
 
 Redis는 반대로 영속 Volume을 사용하지 않는다.
 
@@ -1084,17 +1179,18 @@ Redis에 저장되는 데이터는 Cache와 TTL 기반 임시 상태이므로 Co
 
 ## V1 인프라 선택 배경 및 최종 판단
 
-Need U V1의 인프라는 카카오 로그인부터 AI 대화, 선물 추천, 외부 상품 페이지 이동까지의 핵심 사용자 흐름을 안정적으로 제공하면서 초기 운영 비용과 관리 복잡도를 최소화하는 것을 기준으로 설계한다.
+Need U V1의 인프라는 카카오 로그인부터 AI 대화, 선물 추천, 외부 상품 페이지 이동까지의 핵심 사용자 흐름을 제공하면서 초기 운영 비용과 관리 복잡도를 최소화하는 것을 기준으로 설계한다.
 
 VPC 분리, ALB, S3 + CloudFront, 별도 DB EC2, RDS, ElastiCache와 같은 구성은 가용성이나 확장성 측면에서는 장점이 있다.
 
 그러나 V1은 예상 MAU 약 1,000명, DAU 약 80~140명, 일반 Peak Traffic 약 0.16 RPS 수준으로 가정하고 있다.
 
-AI 기능으로 PostgreSQL + pgvector가 추가되지만, V1의 Vector 데이터 규모와 검색 부하 역시 초기에는 크지 않다고 가정한다.
+AI 기능을 위해 AI Server와 PostgreSQL + pgvector가 추가되지만, AI Server는 외부 AI API를 호출하고 V1에서는 별도 GPU 서버를 운영하지 않는다.
 
-따라서 V1에서는 PostgreSQL + pgvector를 별도 Managed Service로 추가하지 않고 기존 Application EC2에 함께 구성한다.
+따라서 AI Server는 기존 Application EC2의 Docker Compose에 포함하고, PostgreSQL + pgvector는 Application EC2의 Host Process로 구성한다.
 
-V1에서는 현재 규모에서 필요한 구성만 적용하고, 실제 운영 데이터를 확보한 뒤 필요한 부분부터 단계적으로 확장한다.
+V1에서는 현재 규모에서 필요한 구성만 적용하고 실제 운영 데이터를 확보한 뒤 필요한 부분부터 단계적으로 확장한다.
+
 
 ## V1 최종 구조
 
@@ -1123,13 +1219,15 @@ EC2 t3.medium
 
 │ ├─ / → React/Vite dist
 
-│ └─ /api → localhost:8080
+│ └─ /api → Backend
 
 │
 
 ├─ Docker Compose
 
-│ ├─ Spring Boot
+│ ├─ Spring Boot Backend
+
+│ ├─ AI Server (FastAPI)
 
 │ └─ Redis
 
@@ -1146,15 +1244,23 @@ EC2 t3.medium
 └─ pgvector
 ```
 
-Frontend는 Docker Container로 실행하지 않고 React/Vite의 dist/를 Host Nginx에서 제공한다.
+Frontend는 Docker Container로 실행하지 않고 React/Vite의 dist를 Host Nginx에서 제공한다.
 
-Backend와 Redis는 Docker Compose로 관리한다.
+Backend와 AI Server와 Redis는 Docker Compose로 관리한다.
 
-Backend Image는 CI에서 Build한 뒤 Amazon ECR에 Git Commit SHA Tag로 저장한다.
+Backend와 AI Server는 각각 별도 GitHub Repository에서 관리한다.
 
-MySQL은 Docker Compose에 포함하지 않고 EC2 Host Process로 실행한다. 데이터 디렉터리는 EBS에 저장한다.
+Backend와 AI Server는 각각 CI를 수행하고 Docker Image를 ECR에 저장한다.
 
-PostgreSQL 역시 Docker Compose에 포함하지 않고 EC2 Host Process로 실행한다. pgvector Extension을 활성화하여 AI 상품 Embedding을 저장하고 Vector Search를 수행한다.
+Production 배포는 V1에서는 수동으로 수행한다.
+
+MySQL은 Docker Compose에 포함하지 않고 EC2 Host Process로 실행한다.
+
+PostgreSQL 역시 Docker Compose에 포함하지 않고 EC2 Host Process로 실행한다.
+
+pgvector Extension을 활성화하여 AI 상품 Embedding을 저장하고 Vector Search를 수행한다.
+
+AI Server는 V1에서 외부 LLM 및 Embedding API를 호출한다.
 
 <a id="not-used"></a>
 ## V1에서 적용하지 않는 구성
@@ -1168,6 +1274,8 @@ PostgreSQL 역시 Docker Compose에 포함하지 않고 EC2 Host Process로 실�
 | RDS | V1에서는 Host PostgreSQL + MySQL로 단순하게 시작 | DB 안정성, Backup, Failover 요구 증가 시 |
 | 별도 Vector DB | PostgreSQL + pgvector로 AI Vector Search 요구사항을 처리할 수 있음 | Vector 데이터 규모 또는 검색 부하 증가 시 |
 | ElastiCache | Redis 사용량이 작고 단일 Container로 충분 | Redis 부하 및 중요도 증가 시 |
+| 별도 AI EC2 | V1에서는 AI Server의 Traffic과 처리량이 낮고 기존 Application EC2에서 실행 가능 | AI 처리량 증가 또는 Resource 경쟁 발생 시 | 
+| GPU Server / vLLM | V1에서는 외부 LLM API 사용 | 자체 모델 운영 필요 시 | 
 | ECS / Kubernetes | 단일 EC2에서 Container Orchestration의 이점이 작음 | 여러 Host에 Workload를 분산할 때 |
 | Blue-Green / Rolling | 낮은 Traffic에서 무중단 배포 복잡도 대비 효과가 작음 | 배포 Downtime 영향 증가 시 |
 
@@ -1193,11 +1301,23 @@ EC2 장애
 
 Nginx 중단
 
+↓
+
 Backend 중단
+
+↓
+
+AI Server 중단
+
+↓
 
 Redis 중단
 
+↓
+
 MySQL 접근 불가
+
+↓
 
 PostgreSQL + pgvector 접근 불가
 
@@ -1215,6 +1335,7 @@ V1에서는 낮은 Traffic과 초기 운영 비용을 고려하여 이 위험을
 - MAU / DAU 증가로 장애 시 영향을 받는 사용자 수가 커진 경우
 - 실제 EC2 장애 또는 장시간 서비스 중단이 발생한 경우
 - 서비스 가용성 목표를 별도로 관리해야 하는 경우
+- AI Server Resource가 Backend 성능에 영향을 주는 경우
 
 이 시점에는 Application Server 다중화 + ALB + Multi-AZ 구조를 검토한다.
 
@@ -1245,6 +1366,7 @@ Container 재실행
 ### V2 재검토 기준
 
 - Backend를 여러 EC2에 분산해야 하는 경우
+- AI Server를 여러 Host에 분산해야 하는 경우
 - Instance 장애 시 자동 재배치가 필요한 경우
 - 배포 대상 Container 수가 증가하여 단일 Compose 관리가 복잡해지는 경우
 - Database와 Application을 별도 Host로 분리해야 하는 경우
@@ -1253,29 +1375,7 @@ Container 재실행
 
 ## 3. Application과 Database가 동일한 EC2 Resource를 공유한다
 
-MySQL과 PostgreSQL + pgvector는 Docker Compose 밖의 Host Process로 운영하므로 Backend Container 재배포와는 분리되어 있다.
-
-```yaml
-Backend 재배포
-
-↓
-
-Backend Container 교체
-
-MySQL Process
-
-→ 유지
-
-PostgreSQL Process
-
-→ 유지
-
-EBS Data
-
-→ 유지
-```
-
-따라서 Backend Image를 교체하거나 Compose를 재시작해도 MySQL 및 PostgreSQL Process와 데이터에는 직접적인 영향을 주지 않는다.
+MySQL과 PostgreSQL + pgvector는 Docker Compose 밖의 Host Process로 운영하므로 Backend와 AI Server Container 재배포와는 분리되어 있다.
 
 하지만 Application과 Database가 동일한 EC2의 CPU, Memory, Disk I/O, Network Resource를 공유한다.
 
@@ -1286,15 +1386,19 @@ EBS Data
 
 Spring Boot 처리 증가
 
-- 
+↓
+
+AI Server 처리 증가
+
+↓
 
 MySQL Query 증가
 
-- 
+↓
 
 PostgreSQL + pgvector 검색 증가
 
-- 
+↓
 
 Redis 접근 증가
 
@@ -1303,11 +1407,10 @@ Redis 접근 증가
 동일 EC2 Resource 경쟁
 ```
 
-예를 들어 Backend Memory 사용량이 증가하거나 MySQL Disk I/O가 증가하면 동일 Host에서 실행 중인 PostgreSQL의 성능에도 영향을 줄 수 있다.
+특히 AI 기능 사용량이 증가하여 PostgreSQL + pgvector의 Vector Search 부하가 증가하면 Backend와 MySQL이 사용할 수 있는 CPU·Memory·Disk I/O가 감소할 수 있다.
 
-반대로 AI 기능 사용량이 증가하여 PostgreSQL + pgvector의 Vector Search 부하가 증가하면 Backend와 MySQL이 사용할 수 있는 CPU·Memory·Disk I/O가 감소할 수 있다.
+또한 AI Server의 외부 API 호출 및 응답 처리량이 증가하면 Backend와 동일한 Host Resource를 사용하게 된다.
 
-또한 EC2 자체에 장애가 발생하면 Backend와 두 Database가 동시에 영향을 받는다.
 
 ### V2 재검토 기준
 
@@ -1315,6 +1418,7 @@ Redis 접근 증가
 - MySQL Disk I/O가 Application 성능에 영향을 주는 경우
 - PostgreSQL + pgvector 검색 시간이 증가하는 경우
 - Vector Search 부하가 일반 API 성능에 영향을 주는 경우
+- AI Server Resource 사용량이 Backend 성능에 영향을 주는 경우
 - DB Connection 수 또는 Query 처리량이 크게 증가하는 경우
 - Database 장애가 서비스 전체 장애로 이어지는 위험을 줄여야 하는 경우
 
@@ -1347,6 +1451,7 @@ Nginx
 ### V2 재검토 기준
 
 - Backend를 2대 이상으로 Scale-out하는 경우
+- AI Server를 여러 Instance로 확장해야 하는 경우
 - 단일 진입점 장애를 허용하기 어려워지는 경우
 - Traffic 분산 및 Health Check 기반 Routing이 필요한 경우
 
@@ -1370,13 +1475,15 @@ Redis에는 영속 Volume을 사용하지 않기 때문에 Container가 재생�
 
 - Redis 사용량 또는 Memory 사용량이 크게 증가한 경우
 - Redis 장애가 핵심 기능의 장시간 중단으로 이어지는 경우
-- 여러 Backend Instance가 동일한 Redis를 안정적으로 사용해야 하는 경우
+- 여러 Backend 또는 AI Server Instance가 동일한 Redis를 안정적으로 사용해야 하는 경우
 
 이 시점에는 ElastiCache 등의 Managed Redis 도입을 검토한다.
 
 ## 6. 배포 과정에서 짧은 Downtime이 발생한다
 
 V1에서는 Backend Instance를 하나만 실행하고 Recreate 방식으로 배포한다.
+
+### Backend
 
 ```yaml
 기존 Backend 종료
@@ -1394,13 +1501,33 @@ Health Check
 서비스 재개
 ```
 
-따라서 Backend 교체 과정에서 짧은 시간 동안 API 요청을 처리하지 못할 수 있다.
+### AI Server
 
-현재 일반 Peak Traffic은 약 0.16 RPS이며 사용자 활동이 적은 새벽에 계획 배포를 진행하므로, V1에서는 이 정도의 Downtime을 허용한다.
+```yaml
+기존 AI Server 종료
+
+↓
+
+신규 AI Server 실행
+
+↓
+
+Health Check
+
+↓
+
+서비스 재개
+```
+
+따라서 Container 교체 과정에서 Backend 또는 AI 기능을 일시적으로 사용할 수 없을 수 있다.
+
+현재 일반 Peak Traffic은 약 0.16 RPS이며 사용자 활동이 적은 새벽에 계획 배포를 진행하므로 V1에서는 이 정도의 Downtime을 허용한다.
+
 
 ### V2 재검토 기준
 
 - 배포 시간에도 지속적인 사용자 Traffic이 발생하는 경우
+- AI 기능의 배포 Downtime으로 실제 사용자 오류가 반복적으로 발생하는 경우
 - 배포 Downtime으로 실제 사용자 오류가 반복적으로 발생하는 경우
 - 배포 빈도가 크게 증가하는 경우
 
@@ -1441,6 +1568,7 @@ Application 배포 실패에는 이전 Backend Image를 이용한 Rollback으로
 - Multi-AZ 전환
 - Error Rate 기반 자동 Rollback
 - Secret 자동 Rotation
+- AI Model 자동 Rollback
 
 V1에서는 작은 팀이 관리 가능한 수준으로 운영 자동화 범위를 제한하고, 반복적으로 문제가 발생하는 운영 작업부터 자동화를 확대한다.
 
@@ -1458,6 +1586,8 @@ V1에서는 다음 지표를 중심으로 상태를 확인한다.
 - MySQL 상태 및 Disk I/O
 - PostgreSQL 상태 및 Disk I/O
 - PostgreSQL + pgvector 검색 Latency
+- AI Server API Latency
+- 외부 AI API 호출 실패율
 
 복잡한 Distributed Tracing, APM, Error Rate 기반 자동 Rollback은 적용하지 않는다.
 
@@ -1469,6 +1599,7 @@ V1에서는 다음 지표를 중심으로 상태를 확인한다.
 - 여러 Server로 구성요소가 분리되는 경우
 - API별 Latency, Error Rate 추적이 중요해지는 경우
 - AI Vector Search와 일반 API 성능의 상관관계를 확인해야 하는 경우
+- AI Server와 GPU Endpoint의 성능을 별도로 추적해야 하는 경우
 
 이 시점에는 APM, Trace, Dashboard, 추가 Alarm 등의 Observability 구성을 검토한다.
 
@@ -1476,9 +1607,15 @@ V1에서는 다음 지표를 중심으로 상태를 확인한다.
 
 Backend Docker Image는 Private Amazon ECR에 저장하고 Git Commit SHA로 버전을 관리한다.
 
+Backend Docker Image와 AI Server Docker Image는 Private Amazon ECR에 저장하고 Git Commit SHA로 버전을 관리한다.
+
 V1에서는 Cloud 담당 인원이 적기 때문에 GitHub Actions OIDC와 EC2 Instance Role 등 필요한 IAM Role을 최소 권한으로 구성하는 데 집중한다.
 
-AI Database도 동일 EC2 내부에 위치하므로 별도의 Database Network를 구성하지 않는다. 대신 PostgreSQL의 외부 접근을 차단하고 Backend만 localhost를 통해 접근하도록 구성한다.
+Backend와 AI Repository는 별도로 관리하되 Production 배포에 필요한 AWS 권한은 최소화한다.
+
+AI Server가 외부 AI API를 호출하기 위한 Secret은 Docker Image에 포함하지 않는다.
+
+V2에서 GPU Endpoint가 도입되는 경우에도 GPU 서버 접근에 필요한 Credential과 API Key는 별도로 관리한다.
 
 ### V2 재검토 기준
 
@@ -1486,3 +1623,54 @@ AI Database도 동일 EC2 내부에 위치하므로 별도의 Database Network�
 - 외부 협업자가 AWS Resource에 접근해야 하는 경우
 - Production 권한을 더 세밀하게 분리해야 하는 경우
 - AI Database를 별도 Infrastructure로 분리하는 경우
+- AI Server 또는 GPU Endpoint를 별도 Infrastructure로 분리하는 경우
+
+## V1 최종 판단
+
+V1은 단일 EC2 + Docker Compose를 중심으로 구성한다.
+
+최종 구조는 다음과 같다.
+
+```yaml
+EC2 t3.medium 
+├─ Nginx (Host) 
+│ └─ React/Vite dist + /api Proxy 
+├─ Docker Compose 
+│    ├─ Spring Boot Backend 
+│    ├─ AI Server (FastAPI) 
+│    └─ Redis 
+├─ MySQL (Host Process) 
+│ └─ EBS 
+└─ PostgreSQL (Host Process) 
+    └─ pgvector
+```
+
+AI Server는 Backend와 별도 Repository에서 관리하며 별도의 CI/CD Pipeline을 구성한다.
+
+V1에서는 AI 모델 자체를 운영하지 않고 외부 LLM 및 Embedding API를 사용한다.
+
+PostgreSQL + pgvector는 AI 상품 Embedding을 저장하고 Vector Search를 수행한다.
+
+V1에서는 AI Server와 Database를 별도 EC2로 분리하지 않는다.
+
+이 구조의 핵심적인 한계는 모든 구성요소가 하나의 EC2 Resource와 Host 장애에 종속된다는 것이다.
+
+그러나 V1에서는 약 0.16 RPS의 낮은 Traffic과 초기 운영 비용 및 관리 복잡도를 고려하여 이를 허용한다.
+
+출시 이후에는 예상치가 아니라 실제 MAU / WAU / DAU, Peak RPS, CPU·Memory·Disk I/O 사용량, MySQL Query 성능, PostgreSQL + pgvector 검색 성능, AI Server API Latency, 외부 AI API 오류율, 장애 발생 빈도, 배포 빈도를 기준으로 V2 인프라 확장 여부를 결정한다.
+
+V2에서는 실제 병목이 확인된 구성요소부터 분리한다.
+
+Backend Traffic 증가 → Application Scale-out + ALB
+
+AI Server 처리량 증가 → AI Server Scale-out 또는 별도 실행 환경
+
+PostgreSQL + pgvector 부하 증가 → Database 분리 또는 RDS 검토
+
+Redis 부하 증가 → Managed Redis 검토
+
+AI 모델 자체 운영 필요 → GPU Endpoint 및 vLLM 검토
+
+여러 Host의 Container 관리 필요 → ECS 등의 Orchestration 환경 검토
+
+따라서 V1은 장기 확장 구조를 미리 완성하는 것이 아니라 실제 운영 데이터를 확보하고 V2의 확장 근거를 만드는 단계로 정의한다.
