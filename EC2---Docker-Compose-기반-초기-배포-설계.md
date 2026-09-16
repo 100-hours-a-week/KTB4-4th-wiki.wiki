@@ -1661,16 +1661,16 @@ V1에서는 AI Server와 Database를 별도 EC2로 분리하지 않는다.
 
 V2에서는 실제 병목이 확인된 구성요소부터 분리한다.
 
-Backend Traffic 증가 → Application Scale-out + ALB
+- Backend Traffic 증가 → Application Scale-out + ALB
 
-AI Server 처리량 증가 → AI Server Scale-out 또는 별도 실행 환경
+- AI Server 처리량 증가 → AI Server Scale-out 또는 별도 실행 환경
 
-PostgreSQL + pgvector 부하 증가 → Database 분리 또는 RDS 검토
+- PostgreSQL + pgvector 부하 증가 → Database 분리 또는 RDS 검토
 
-Redis 부하 증가 → Managed Redis 검토
+- Redis 부하 증가 → Managed Redis 검토
 
-AI 모델 자체 운영 필요 → GPU Endpoint 및 vLLM 검토
+- AI 모델 자체 운영 필요 → GPU Endpoint 및 vLLM 검토
 
-여러 Host의 Container 관리 필요 → ECS 등의 Orchestration 환경 검토
+- 여러 Host의 Container 관리 필요 → ECS 등의 Orchestration 환경 검토
 
 따라서 V1은 장기 확장 구조를 미리 완성하는 것이 아니라 실제 운영 데이터를 확보하고 V2의 확장 근거를 만드는 단계로 정의한다.
