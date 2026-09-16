@@ -34,7 +34,7 @@ V1에서는 다음 원칙을 적용한다.
 
 *GitHub Branch Protection / Ruleset에서는 Required Status Check가 성공해야 PR을 Merge하도록 설정한다.
 
- [GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+[GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 
 <a id="scope"></a>
 ## 2. V1 배포 구조와 CI 대상
@@ -715,206 +715,178 @@ jobs:
 
 AI Server는 FastAPI 기반의 별도 Application이며 Backend와 독립적으로 배포한다.
 
-AI Server는 외부 모델 자체를 Hosting하는 Server가 아니다.
+외부 LLM과 Embedding Model은 API로 사용하지만, Need U의 AI 기능을 수행하는 FastAPI Server 자체는 직접 개발하고 운영한다.
 
 ```text
-FastAPI AI Server
+Backend
 ↓
-외부 LLM / Embedding API 사용
+AI Server (FastAPI)
+├─ Prompt / Parsing
+├─ 추천 Logic
+├─ 외부 LLM API
+├─ Embedding API
+├─ Redis
+└─ PostgreSQL + pgvector
 ```
 
-외부 모델 API를 사용하더라도 Need U 전용 AI Logic을 실행하는 FastAPI Server는 별도로 존재한다.
+따라서 AI Repository도 CI와 CD가 모두 필요한 Production Application Repository다.
 
-### AI Server 역할
+### AI Repository 현재 기준
 
-AI Server는 다음 기능을 담당한다.
+AI Project는 `needu-ai 0.1.0`이며 Python `3.12.11`을 사용한다.
 
-- FastAPI Endpoint 제공
-- AI 대화 처리
-- 사용자 취향 분석
-- Prompt 구성
-- LLM Response Parsing
-- 외부 LLM API 호출
-- Embedding API 호출
-- Redis 기반 대화 State / Cache
-- PostgreSQL + pgvector Vector Search
-- 추천 후보 생성
-- Ranking
-- 추천 이유 생성
+현재 Dependency는 `pyproject.toml`과 `uv.lock`으로 관리하며, CI에서는 `uv 0.8.4`를 사용한다.
 
-따라서 AI Repository 역시 Production Application Repository이며 CI/CD가 필요하다.
+Dependency 설치는 다음 명령을 기준으로 한다.
 
-### AI Runtime / Dependency 기준
+```bash
+uv sync --frozen --dev
+```
 
-AI CI는 실제 AI Repository의 Runtime과 잠긴 Dependency 버전을 그대로 재현한다.
+`--frozen`을 사용하여 CI에서도 `uv.lock`에 잠긴 Dependency Version을 그대로 재현한다.
 
-AI Project Version은 `needu-ai 0.1.0`이며, Runtime은 Python `3.12.11`을 사용한다. 현재 잠긴 주요 Dependency는 FastAPI `0.141.1`, Uvicorn `0.53.0`, Pydantic `2.13.5`, Pydantic Core `2.46.5`, pydantic-settings `2.15.0`, Starlette `1.6.0`이다.
+현재 주요 Runtime Dependency는 FastAPI `0.141.1`, Uvicorn `0.53.0`, Pydantic `2.13.5`, Pydantic Core `2.46.5`, pydantic-settings `2.15.0`, Starlette `1.6.0` 기준이다.
 
-CI에서도 동일하게 Python `3.12.11`을 사용하고, Dependency는 Repository의 Lockfile을 기준으로 동일한 버전을 재현한다. 설치 명령은 실제 AI Repository의 Package Manager에 맞춰 적용한다.
+### Branch 정책
+
+AI Repository도 다른 Repository와 동일하게 다음 Branch 전략을 사용한다.
+
+```text
+feature/*
+   ↓
+  dev
+   ↓
+ main
+```
+
+- `feature/*`: 기능 개발
+- `dev`: 개발 변경사항 통합 및 기본 검증
+- `main`: Production Release 후보
 
 ### feature → dev
 
-개발 중 변경사항을 빠르게 확인한다.
+현재 AI Repository에서 실제로 수행 가능한 기본 검증을 실행한다.
 
 ```text
-Python Unit Test
+Checkout
 ↓
-Lint / Format
+Python 3.12.11 설정
 ↓
-Prompt / Schema Test
+uv 0.8.4 설정
 ↓
-Parsing / Recommendation Logic Test
+uv sync --frozen --dev
+↓
+Unit Test
+↓
+Lint
 ↓
 Merge
 ```
 
-주요 검증 대상:
+현재 기준 명령:
 
-- Python Syntax
-- Unit Test
-- FastAPI 내부 Logic
-- Prompt Template
-- LLM Response Schema
-- Parsing Rule
-- Embedding 전처리
-- Recommendation / Ranking Logic
+```bash
+uv run pytest tests/unit
+uv run ruff check .
+```
+
+#### Unit Test
+
+AI 내부 Logic을 빠르게 검증한다.
+
+예:
+
+- Prompt / Parsing Logic
+- Recommendation Logic
+- Schema 처리
+- Utility Function
+- 외부 API Adapter의 Mock 기반 Logic
+
+#### Lint
+
+Ruff를 사용해 Python 코드의 기본 정적 오류와 코드 품질을 확인한다.
 
 ### dev → main
 
-Release 후보에서는 실제 Runtime Dependency와 Application 실행 가능 여부까지 추가로 검증한다.
+Release 후보에서는 기본 검증을 통과한 뒤 Docker Image가 실제로 Build되는지 확인한다.
 
 ```text
-기본 Test
-↓
-Redis Integration Test
-↓
-PostgreSQL + pgvector Integration Test
-↓
-Vector Search / Ranking Test
-↓
-FastAPI Endpoint Test
+feature → dev 단계의 기본 검증
 ↓
 Docker Build Check
 ↓
 Merge
 ```
 
-### Redis Integration Test
+현재 단계에서는 Redis / PostgreSQL + pgvector Integration Test를 필수 Release Check로 넣지 않는다.
 
-AI Server에서 Redis는 짧게 유지되는 상태를 처리한다.
+아직 해당 Adapter와 Integration Test가 구현되지 않은 상태에서 CI Service만 먼저 추가하면 실제 검증 없이 복잡도만 증가하기 때문이다.
 
-예:
+### 향후 Integration Test 추가
 
-- 대화 State
-- 취향 분석 중간 상태
-- Cache
-- TTL 기반 데이터
-- 중복 요청 방지
+Redis Adapter와 PostgreSQL + pgvector Adapter가 구현되면 `release-check` 단계에 Integration Test를 추가한다.
 
-Release Test에서는 최소한 다음을 확인한다.
-
-- Connection
-- Read / Write
-- TTL
-- Key 처리
-
-### PostgreSQL + pgvector Integration Test
-
-PostgreSQL + pgvector는 AI Server가 직접 사용한다.
-
-따라서 Vector DB 관련 Integration Test는 Backend가 아니라 AI CI에서 수행한다.
-
-최소 검증 범위:
-
-- PostgreSQL Connection
-- pgvector Extension 활성화
-- Embedding Vector 저장
-- Vector 조회
-- Vector Similarity Search
-- Metadata / Filter Query
-- Product ID 결과 반환
-
-예:
+추가 예정 범위:
 
 ```text
-Search Query
-↓
-Embedding Vector
-↓
-PostgreSQL + pgvector
-↓
-Similarity Search
-↓
-Product ID
-↓
-AI Server
+Redis Adapter 구현
+→ Redis Integration Test 추가
+
+PostgreSQL + pgvector Adapter 구현
+→ pgvector Integration Test 추가
+
+FastAPI Endpoint Test 정리
+→ Endpoint Contract Test 추가
 ```
 
-CI에서는 실제 Embedding API 호출 대신 고정 Test Vector를 사용해 Vector Search Logic 자체를 검증할 수 있다.
-
-### FastAPI Endpoint Test
-
-Backend가 AI Server를 호출하므로 Endpoint Contract를 확인한다.
-
-예:
+향후 AI Release Check는 다음 형태로 확장할 수 있다.
 
 ```text
-Backend Request
+Unit Test / Lint
 ↓
-FastAPI Endpoint
+Redis Integration Test
 ↓
-Request Validation
+PostgreSQL + pgvector Integration Test
 ↓
-AI Logic
+FastAPI Endpoint Test
 ↓
-Response Schema
+Docker Build Check
 ```
 
-확인 항목:
-
-- Request Validation
-- Response Schema
-- HTTP Status
-- 잘못된 입력 처리
-- 내부 예외 처리
-- Backend와 약속한 API Contract
+즉 **현재 CI를 단순하게 유지하고, 실제 Adapter와 Test가 구현되는 시점에 검증 범위를 넓힌다.**
 
 ### 외부 LLM / Embedding API
 
-기본 CI에서는 외부 LLM / Embedding API를 매번 실제 호출하지 않는다.
+일반 CI에서는 외부 LLM / Embedding API를 매번 실제 호출하지 않는다.
 
 이유:
 
 - API Key 필요
-- 호출 비용 발생
+- 호출 비용
 - Rate Limit
 - 외부 API 장애 영향
-- LLM 응답의 비결정성
+- 응답의 비결정성
 
-따라서 다음과 같이 분리한다.
+따라서 Unit Test에서는 Mock / Fixture를 사용한다.
 
-```text
-일반 CI
-→ Mock / Fixture
-
-필요한 경우
-→ 수동 External API Test
-```
-
-실제 API Connection Test가 필요하면 별도의 수동 Workflow에서 제한적으로 수행한다.
+실제 API 연결 확인이 필요하면 일반 PR CI와 분리된 수동 Test Workflow로 구성한다.
 
 ### main Push
 
-`main`의 최종 검증이 성공하면 AI Production Image를 생성한다.
+`main`에 Merge된 최종 상태가 검증되면 AI Docker Image를 생성하여 Amazon ECR에 저장한다.
 
 ```text
-최종 Test
+main Push
+↓
+fast-check
+↓
+release-check
 ↓
 Docker Image Build
 ↓
 Git Commit SHA Tag
 ↓
-Amazon ECR
+ECR needu-ai Push
 ↓
 CD 대기
 ```
@@ -931,6 +903,22 @@ Image 예시:
 needu-ai:7e42c91
 ```
 
+CI는 ECR Push까지 담당한다.
+
+실제 Production 배포는 CD에서 수행한다.
+
+```text
+CI
+→ ECR Push
+→ CD 대기
+
+CD
+→ ECR Image Pull
+→ EC2 Docker Compose AI Server 재기동
+→ /health 확인
+→ 실패 시 Rollback
+```
+
 ### AI Workflow 예시
 
 ```yaml
@@ -945,7 +933,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   AWS_REGION: ap-northeast-2
@@ -954,65 +941,41 @@ env:
 jobs:
   fast-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12.11'
-          cache: pip
+          python-version: "3.12.11"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.4"
+          enable-cache: true
 
       - name: Install dependencies
-        run: |
-          # 실제 AI Repository의 Package Manager / Lockfile 기준으로 설치
-          # 예: uv sync --frozen / poetry install / pip install ...
-          echo "Install dependencies from the project lockfile"
+        run: uv sync --frozen --dev
 
       - name: Unit Test
-        run: pytest
+        run: uv run pytest tests/unit
 
       - name: Lint
-        run: ruff check .
+        run: uv run ruff check .
 
   release-check:
     needs: fast-check
 
-    if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+    if: >
+      github.event_name == 'push' ||
+      github.event.pull_request.base.ref == 'main'
 
     runs-on: ubuntu-latest
-
-    services:
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: needu_ai_test
-        ports:
-          - 5432:5432
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12.11'
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          # 실제 AI Repository의 Package Manager / Lockfile 기준으로 설치
-          # 예: uv sync --frozen / poetry install / pip install ...
-          echo "Install dependencies from the project lockfile"
-
-      - name: Integration Test
-        run: pytest
 
       - name: Docker Build Check
         run: docker build -t needu-ai:ci-check .
@@ -1023,6 +986,11 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v4
@@ -1040,19 +1008,19 @@ jobs:
       - name: Build and Push
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           docker build \
-            -t $REGISTRY/$ECR_REPOSITORY:${{ github.sha }} .
+            -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
 
           docker push \
-            $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
+            "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 ```
 
-Python Runtime은 `3.12.11`을 기준으로 고정한다.
+현재 Workflow는 **실제 AI Repository 구조에 맞춘 최소 CI**다.
 
-Dependency 설치 방식은 실제 AI Repository의 Package Manager와 Lockfile을 기준으로 적용한다. FastAPI `0.141.1`, Uvicorn `0.53.0`, pydantic-settings `2.15.0` 등 현재 잠긴 Dependency가 CI에서도 동일하게 재현되어야 한다.
+Redis / PostgreSQL + pgvector Integration Test는 관련 Adapter와 Test 구현이 완료되면 `release-check`에 추가한다.
 
-Test 및 Lint 명령은 실제 AI Repository Script 구성에 맞춰 조정한다.
 
 <a id="artifact"></a>
 ## 8. Artifact 및 Docker Image 관리
@@ -1226,11 +1194,8 @@ GitHub 공식 문서:
 | Backend Unit / Build | Merge 차단 |
 | Backend Integration Test | main Merge 차단 |
 | Backend Docker Build | main Merge 차단 |
-| AI Unit / Logic / Schema | Merge 차단 |
-| AI Redis Integration Test | main Merge 차단 |
-| AI pgvector Integration Test | main Merge 차단 |
-| AI FastAPI Endpoint Test | main Merge 차단 |
-| AI Docker Build | main Merge 차단 |
+| AI Unit Test / Lint | Merge 차단 |
+| AI Docker Build Check | main Merge 차단 |
 
 ### main 단계
 
@@ -1312,30 +1277,55 @@ main Push
 
 ```text
 feature → dev PR
-Python Unit Test
-→ Lint / Format
-→ Prompt / Schema
-→ Logic Test
+Python 3.12.11
+→ uv sync --frozen --dev
+→ Unit Test
+→ Ruff Lint
 → Merge
 
 dev → main PR
-기본 Test
-→ Redis Integration Test
-→ PostgreSQL + pgvector Integration Test
-→ Vector Search / Ranking Test
-→ FastAPI Endpoint Test
+위 기본 검사
 → Docker Build Check
 → Merge
 
 main Push
-최종 검증
+fast-check
+→ release-check
 → Docker Build
 → SHA Tag
 → ECR needu-ai
-→ CD
+→ CD 대기
+
+향후
+Redis / pgvector Adapter 구현 후
+→ Integration Test 추가
 ```
 
 <a id="final"></a>
+
+### AI CI 현재 구현 기준
+
+현재 AI CI에서 필수로 수행하는 검증은 다음과 같다.
+
+```text
+feature → dev
+→ uv sync --frozen --dev
+→ Unit Test
+→ Ruff Lint
+
+dev → main
+→ 위 검사
+→ Docker Build Check
+
+main
+→ 최종 검증
+→ Docker Image Build
+→ ECR Push
+→ CD 대기
+```
+
+Redis / PostgreSQL + pgvector Integration Test는 Adapter와 Test 구현 이후 추가한다.
+
 ## 12. V1 최종 기준
 
 ### Branch
@@ -1404,8 +1394,7 @@ AI Server
 - PR CI 실패 시 Merge하지 않는다.
 - `dev`와 `main`의 역할을 세 Repository에서 동일하게 유지한다.
 - Backend는 AI Server 내부 구현이 아니라 AI API Contract를 검증한다.
-- PostgreSQL + pgvector는 AI Server의 Integration Test 대상이다.
-- AI Dependency는 Repository의 선언 범위와 Lockfile을 기준으로 동일하게 재현한다.
+- PostgreSQL + pgvector Integration Test는 관련 Adapter와 Test 구현 후 AI `release-check`에 추가한다.
 - 외부 LLM / Embedding API는 일반 CI에서 Mock 중심으로 검증한다.
 - Backend와 AI Server는 `main` 성공 후에만 ECR에 Image를 저장한다.
 - Git Commit SHA로 Production Artifact를 추적한다.
