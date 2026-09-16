@@ -1,3 +1,5 @@
+# Need U V1 — CI 설계
+
 ## 목차
 
 1. [설계 목적](#purpose)
@@ -31,7 +33,8 @@ V1에서는 다음 원칙을 적용한다.
 - CI와 CD를 분리하여, CI가 성공했다고 자동으로 운영 서버에 배포하지 않는다.
 
 *GitHub Branch Protection / Ruleset에서는 Required Status Check가 성공해야 PR을 Merge하도록 설정한다.
-[GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+
+ [GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 
 <a id="scope"></a>
 ## 2. V1 배포 구조와 CI 대상
@@ -741,6 +744,14 @@ AI Server는 다음 기능을 담당한다.
 
 따라서 AI Repository 역시 Production Application Repository이며 CI/CD가 필요하다.
 
+### AI Runtime / Dependency 기준
+
+AI CI는 실제 AI Repository의 Runtime과 잠긴 Dependency 버전을 그대로 재현한다.
+
+AI Project Version은 `needu-ai 0.1.0`이며, Runtime은 Python `3.12.11`을 사용한다. 현재 잠긴 주요 Dependency는 FastAPI `0.141.1`, Uvicorn `0.53.0`, Pydantic `2.13.5`, Pydantic Core `2.46.5`, pydantic-settings `2.15.0`, Starlette `1.6.0`이다.
+
+CI에서도 동일하게 Python `3.12.11`을 사용하고, Dependency는 Repository의 Lockfile을 기준으로 동일한 버전을 재현한다. 설치 명령은 실제 AI Repository의 Package Manager에 맞춰 적용한다.
+
 ### feature → dev
 
 개발 중 변경사항을 빠르게 확인한다.
@@ -949,11 +960,14 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.11'
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          # 실제 AI Repository의 Package Manager / Lockfile 기준으로 설치
+          # 예: uv sync --frozen / poetry install / pip install ...
+          echo "Install dependencies from the project lockfile"
 
       - name: Unit Test
         run: pytest
@@ -988,11 +1002,14 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.11'
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          # 실제 AI Repository의 Package Manager / Lockfile 기준으로 설치
+          # 예: uv sync --frozen / poetry install / pip install ...
+          echo "Install dependencies from the project lockfile"
 
       - name: Integration Test
         run: pytest
@@ -1031,7 +1048,11 @@ jobs:
             $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
 ```
 
-Python Version, Dependency Manager, Test 및 Lint 명령은 실제 AI Repository 구현에 맞춰 조정한다.
+Python Runtime은 `3.12.11`을 기준으로 고정한다.
+
+Dependency 설치 방식은 실제 AI Repository의 Package Manager와 Lockfile을 기준으로 적용한다. FastAPI `0.141.1`, Uvicorn `0.53.0`, pydantic-settings `2.15.0` 등 현재 잠긴 Dependency가 CI에서도 동일하게 재현되어야 한다.
+
+Test 및 Lint 명령은 실제 AI Repository Script 구성에 맞춰 조정한다.
 
 <a id="artifact"></a>
 ## 8. Artifact 및 Docker Image 관리
@@ -1190,8 +1211,9 @@ AI CI Role
 
 CI가 AWS 전체 Resource를 수정할 수 있도록 하지 않는다.
 
-GitHub 공식 문서 :
-[GitHub Docs - OIDC in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+GitHub 공식 문서:
+
+- [GitHub Docs - OIDC in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
 
 <a id="failure"></a>
 ## 10. 실패 처리 정책
@@ -1383,6 +1405,8 @@ AI Server
 - `dev`와 `main`의 역할을 세 Repository에서 동일하게 유지한다.
 - Backend는 AI Server 내부 구현이 아니라 AI API Contract를 검증한다.
 - PostgreSQL + pgvector는 AI Server의 Integration Test 대상이다.
+- AI CI Runtime은 Python `3.12.11`을 사용한다.
+- AI Dependency는 Repository의 선언 범위와 Lockfile을 기준으로 동일하게 재현한다.
 - 외부 LLM / Embedding API는 일반 CI에서 Mock 중심으로 검증한다.
 - Backend와 AI Server는 `main` 성공 후에만 ECR에 Image를 저장한다.
 - Git Commit SHA로 Production Artifact를 추적한다.
