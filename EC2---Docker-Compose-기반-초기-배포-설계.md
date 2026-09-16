@@ -623,8 +623,11 @@ EC2
 V1에서는 모든 주요 구성요소를 하나의 EC2에서 실행하므로 Instance Type을 결정할 때 단순 Traffic뿐 아니라 **Memory 여유와 월 비용을 함께 고려**한다.
 
 AWS Pricing Calculator에서 서울 리전 기준으로 비교한 월 예상 비용은 다음과 같다.
-<img width="2048" height="373" alt="image" src="https://github.com/user-attachments/assets/817e79ff-48db-4b97-91c6-f0c613d39a6c" />
-
+<img
+  src="https://github.com/user-attachments/assets/817e79ff-48db-4b97-91c6-f0c613d39a6c"
+  alt="image"
+  width="900"
+/>
 
 | Instance Type | vCPU | RAM | 월 예상 비용 | V1 판단 |
 | --- | ---: | ---: | ---: | --- |
