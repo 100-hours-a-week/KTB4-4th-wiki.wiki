@@ -10,19 +10,20 @@
 - [예상 인프라 비용](#cost)
 
 ## 2. V1 인프라 구성
-- [출발점](#infra-start)
-- [V1 아키텍처 최종](#final-architecture)
-- [한 장 요약](#summary)
-- [EC2 및 단일 서버 선택](#ec2)
-- [Nginx 및 네트워크 진입점](#nginx)
-- [AI Server](#ai-server)
-- [Redis](#redis)
-- [PostgreSQL + pgvector](#pgvector)
-- [컨테이너 구성](#containers)
-- [보안 그룹](#security-group)
-- [데이터 및 Resource 관리](#resource)
-- [V1에서 적용하지 않는 구성](#not-used)
-- [현재 구조의 한계 및 V2 확장 기준](#v2)
+
+- [출발점](#v1-start)
+- [V1 아키텍처 최종](#v1-final-architecture)
+- [한 장 요약](#v1-summary)
+- [EC2 및 단일 서버 선택](#v1-ec2)
+- [Nginx 및 네트워크 진입점](#v1-nginx)
+- [AI Server](#v1-ai-server)
+- [Redis](#v1-redis)
+- [PostgreSQL + pgvector](#v1-pgvector)
+- [컨테이너 구성](#v1-containers)
+- [보안 그룹](#v1-security-group)
+- [데이터 및 Resource 관리](#v1-resource)
+- [V1에서 적용하지 않는 구성](#v1-not-used)
+- [현재 구조의 한계 및 V2 확장 기준](#v1-limitations)
 
 
 <a id="service-scale"></a>
@@ -592,7 +593,7 @@ V2 이후
 <a id="infra"></a>
 # Need U V1 — 인프라 구성
 
-<a id="infra-start"></a>
+<a id="v1-start"></a>
 ## 출발점
 
 Need U가 하는 일은 하나다.
@@ -613,7 +614,7 @@ V1의 AI Server는 FastAPI 기반으로 구성하며, AI 모델 자체를 EC2에
 
 또한 AI 상품 임베딩을 저장하고 검색하기 위해 PostgreSQL + pgvector를 추가한다. V1에서는 이 Database 역시 별도 RDS나 별도 EC2로 분리하지 않고 Application EC2에 함께 구성한다.
 
-<a id="final-architecture"></a>
+<a id="v1-final-architecture"></a>
 ## 아키텍처 최종
 
 ```yaml
@@ -669,7 +670,7 @@ AI Server는 외부 LLM 및 Embedding API를 호출하고, PostgreSQL + pgvector
 
 Backend는 AI Server의 API를 호출하여 AI 기능을 사용한다.
 
-<a id="summary"></a>
+<a id="v1-summary"></a>
 ## 한 장 요약
 
 | 항목 | V1 결정 |
@@ -693,7 +694,7 @@ Backend는 AI Server의 API를 호출하여 AI 기능을 사용한다.
 | 공개 포트 | 443, 필요 시 80, 관리자 접속 시 22 |
 | 내부 포트 | Backend 8080, AI Server 별도 내부 포트, Redis 6379, MySQL 3306, PostgreSQL 5432 |
 
-<a id="ec2"></a>
+<a id="v1-ec2"></a>
 ## **EC2**
 
 기준은 **적은 비용으로 빠른 배포**다. 가장 먼저 줄이는 것은 EC2 대수다.
@@ -864,7 +865,7 @@ DB 데이터는 별도 EBS에 저장한다.
 - PostgreSQL Memory 및 Disk 모니터링
 - PostgreSQL + pgvector 검색 성능 모니터링
 
-<a id="redis"></a>
+<a id="v1-redis"></a>
 ## Redis를 쓰는 이유
 
 Need U에는 짧게만 살아 있으면 되는 상태가 많다.
@@ -891,7 +892,7 @@ Need U에는 짧게만 살아 있으면 되는 상태가 많다.
 
 AI 상품 임베딩은 PostgreSQL + pgvector에 저장한다.
 
-<a id="pgvector"></a>
+<a id="v1-pgvector"></a>
 ## PostgreSQL + pgvector를 사용하는 이유
 
 AI 기능에서는 상품의 설명이나 추천 대상 정보를 Embedding Vector로 변환하여 저장하고, 사용자의 취향과 유사한 상품을 검색할 필요가 있다.
@@ -940,6 +941,7 @@ PostgreSQL + pgvector에는 AI 검색에 필요한 Vector 데이터를 저장하
 
 이를 통해 AI 검색용 데이터와 서비스의 정형 데이터를 역할에 따라 구분하면서도 V1에서는 서버를 추가하지 않는다.
 
+<a id="v1-ai-server"></a>
 ## AI Server
 
 ### 역할
@@ -984,6 +986,7 @@ AI Server는 별도 EC2가 아니라 기존 Application EC2에서 실행한다.
 AI Server의 Container가 외부 AI API와 PostgreSQL + pgvector에 접근한다.
 
 
+<a id="v1-nginx"></a>
 ## Nginx를 쓰는 이유
 
 사용자를 Spring, AI Server, Redis, Database에 직접 보내지 않는다.
@@ -1004,7 +1007,7 @@ HTTPS와 인증서를 Nginx에서 처리한다.
 
 사용자는 Nginx :443까지만 본다.
 
-<a id="security-group"></a>
+<a id="v1-security-group"></a>
 ## 보안 그룹
 
 Security Group은 EC2 ENI를 드나드는 트래픽을 관리한다.
@@ -1041,7 +1044,7 @@ Backend가 다음 외부 서비스에 접근해야 하기 때문이다.
 
 PostgreSQL + pgvector와 Redis는 EC2 내부에서 접근한다.
 
-<a id="containers"></a>
+<a id="v1-containers"></a>
 ## 컨테이너
 
 배포 일관성과 서비스 분리를 위해 플랫폼은 Docker + Compose를 사용한다.
@@ -1264,7 +1267,7 @@ pgvector Extension을 활성화하여 AI 상품 Embedding을 저장하고 Vector
 
 AI Server는 V1에서 외부 LLM 및 Embedding API를 호출한다.
 
-<a id="not-used"></a>
+<a id="v1-not-used"></a>
 ## V1에서 적용하지 않는 구성
 
 | 구성 | V1 미적용 이유 | 향후 검토 시점 |
@@ -1285,7 +1288,7 @@ AI Server는 V1에서 외부 LLM 및 Embedding API를 호출한다.
 
 출시 이후에는 예상치가 아니라 실제 MAU / WAU / DAU, Peak RPS, CPU·Memory·Disk I/O 사용량, MySQL Query 성능, PostgreSQL + pgvector 검색 성능, 장애 발생 빈도, 배포 빈도를 기준으로 V2 인프라 확장 여부를 결정한다.
 
-<a id="v2"></a>
+<a id="v1-limitations"></a>
 ## 현재 구조의 한계 및 V2 확장 기준
 
 현재 구조는 V1 규모에서 운영 비용과 복잡도를 낮출 수 있다는 장점이 있지만, 단일 EC2에 주요 구성요소가 집중되어 있다는 한계를 가지고 시작한다.
