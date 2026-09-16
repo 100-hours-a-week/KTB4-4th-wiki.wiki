@@ -1154,24 +1154,55 @@ MySQL과 PostgreSQL + pgvector는 별도 RDS로 분리하지 않는다.
 
 ### 13.1 운영 전략
 
+V1은 초기 사용자 검증 단계이므로 **단일 EC2 기반의 최소 구성으로 시작하고, 실제 운영 데이터를 기준으로 필요한 구성요소만 확장**한다.
+
 ```text
 V1
-Credit 우선 활용
-↓
-단일 EC2
+단일 EC2 기반 최소 구성
 ↓
 실제 Resource / 비용 측정
 ↓
 병목 확인
+↓
+필요한 부분만 조정
 
 V2
 ↓
-필요한 구성요소만 분리
+실제 병목이 확인된 구성요소부터 분리
 ```
 
 V1은 위 구성으로 시작한다.
 
-실제 운영 후 AWS Cost Explorer에서 비용을 확인하고, 예상보다 비용이 크거나 Resource 사용량이 낮다면 Instance / Storage 구성을 조정한다.
+실제 운영 후 AWS Cost Explorer를 통해 비용을 확인하고, 예상보다 비용이 크거나 Resource 사용량이 낮다면 Instance / Storage 구성을 조정한다.
+
+### 13.2 V1 Credit 사용 계획
+
+Need U V1은 초기 사용자 검증 단계이므로, AWS에서 제공되는 Credit을 우선 활용하여 초기 운영 비용을 절감한다.
+
+V1에서는 다음 비용을 Credit으로 우선 충당할 예정이다.
+
+- EC2 `t3.medium`
+- EBS
+- Public IPv4 / Elastic IP
+- Route 53
+- Amazon ECR
+
+따라서 V1의 실제 현금 지출은 AWS Pricing Calculator에서 계산한 예상 비용보다 낮을 수 있다.
+
+다만 Credit은 일시적으로 제공되는 비용 지원이므로, Credit 사용 여부와 별개로 실제 운영 비용을 지속적으로 확인한다.
+
+```text
+AWS Credit 우선 사용
+↓
+V1 운영 비용 절감
+↓
+AWS Cost Explorer로 실제 비용 확인
+↓
+Credit 소진 이후에도 유지 가능한 비용 구조인지 검토
+```
+
+즉 V1에서는 Credit을 활용해 초기 비용 부담을 줄이되, Credit에 의존한 구조를 만드는 것이 아니라 **Credit이 종료된 이후에도 감당 가능한 인프라 구성을 유지하는 것**을 기준으로 한다.
+
 
 <a id="not-used"></a>
 ## 14. V1에서 적용하지 않는 구성
@@ -1195,6 +1226,7 @@ V1은 위 구성으로 시작한다.
 | GPU / vLLM | 외부 모델 API 사용 | 자체 모델 운영 시 |
 | ECS / Kubernetes | 단일 Host에서 필요성 낮음 | Multi-Host 운영 시 |
 | Blue-Green / Rolling | Downtime 영향 대비 복잡도 큼 | 무중단 요구 증가 시 |
+
 
 <a id="ecr-iam"></a>
 ## 15. ECR / IAM 및 Secret 운영
