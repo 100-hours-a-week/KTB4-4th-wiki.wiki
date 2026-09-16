@@ -1,3 +1,36 @@
+## 목차
+
+- [목적](#목적)
+- [1. 목적](#1-목적)
+- [2. 결정 사항](#2-결정-사항)
+- [3. 구현 내용](#3-구현-내용)
+  - [주요 구성](#주요-구성)
+  - [요청 흐름](#요청-흐름)
+  - [Compose Service 구성](#compose-service-구성)
+  - [Environment Variable](#environment-variable)
+  - [Backend Health Check](#backend-health-check)
+  - [Redis Health Check](#redis-health-check)
+  - [Service Dependency](#service-dependency)
+  - [Logging](#logging)
+- [4. 협업 및 확인 사항](#4-협업-및-확인-사항)
+- [5. 검증 결과](#5-검증-결과)
+  - [주요 검증 명령어](#주요-검증-명령어)
+  - [Backend 단독 교체](#backend-단독-교체)
+  - [AI Server 단독 교체](#ai-server-단독-교체)
+  - [Rollback](#rollback)
+- [6. 문제 및 해결](#6-문제-및-해결)
+  - [문제 1. Backend Health Check 명령이 Runtime Image에서 실행 가능한지 확인 필요](#문제-1-backend-health-check-명령이-runtime-image에서-실행-가능한지-확인-필요)
+  - [문제 2. AI Server Health Check 명령이 Runtime Image에서 실행 가능한지 확인 필요](#문제-2-ai-server-health-check-명령이-runtime-image에서-실행-가능한지-확인-필요)
+  - [문제 3. Backend가 Redis가 준비되기 전에 실행될 가능성](#문제-3-backend가-redis가-준비되기-전에-실행될-가능성)
+  - [문제 4. Container Log가 EC2 Disk를 계속 사용할 가능성](#문제-4-container-log가-ec2-disk를-계속-사용할-가능성)
+- [7. 현재 한계 및 다음 단계](#7-현재-한계-및-다음-단계)
+  - [현재 한계](#현재-한계)
+  - [다음 단계](#다음-단계)
+- [8. 완료 기준](#8-완료-기준)
+  - [최종 결과](#최종-결과)
+- [관련 자료](#관련-자료)
+
+
 ## 1. 목적
 
 M1에서 확정한 Backend Image Contract와 AI Server Image Contract를 실제 V1 EC2 실행 환경에 연결한다.
