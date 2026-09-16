@@ -1136,7 +1136,7 @@ Redis
 
 Host Network를 사용하기 때문에 Backend에서 세 구성요소를 모두 localhost로 접근할 수 있다.
 
-<a id="resource-budget"></a>
+<a id="v1-resource"></a>
 ## Backend Resource Budget
 
 총 RAM
