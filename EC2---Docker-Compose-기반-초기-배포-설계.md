@@ -14,6 +14,7 @@
 - [아키텍처 최종](#final-architecture)
 - [한 장 요약](#summary)
 - [EC2 및 단일 서버 선택](#ec2)
+- [AI Server](#ai-server)
 - [Redis](#redis)
 - [PostgreSQL + pgvector](#pgvector)
 - [보안 그룹](#security-group)
