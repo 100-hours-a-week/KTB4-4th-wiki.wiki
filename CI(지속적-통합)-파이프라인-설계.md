@@ -1,45 +1,41 @@
-<details>
-<summary><h2>상황과 필요성</h2></summary>
+# Need U V1 — CI 설계
 
+## 목차
 
+1. [상황과 필요성](#ci-need)
+2. [CI 도구 선택](#ci-tool)
+3. [Branch 및 CI Trigger 정책](#branch)
+4. [Frontend CI](#frontend)
+5. [Backend CI](#backend)
+6. [AI CI](#ai)
+7. [Docker Image 관리](#docker)
+8. [CI 보안](#security)
+9. [실패 처리 정책](#failure)
+10. [최종 CI 흐름](#flow)
+11. [V1 최종 기준](#final)
 
-Need U는 AI 1명, 풀스택 3명, 클라우드 2명이 함께 개발하며 Frontend와 Backend를 병렬적으로 개발한다.
+<a id="ci-need"></a>
+## 상황과 필요성
 
-CI가 없다면 다음 문제가 발생할 수 있다.
+Need U는 AI 1명, 풀스택 3명, 클라우드 2명이 함께 개발한다.
 
-- Merge 이후 Build 실패
-- 검증되지 않은 코드가 기준 Branch에 반영
-- 개발자별 로컬 환경 차이
-- Docker Image Build 실패
-- 잘못된 버전의 Image 생성
+CI의 목적은 PR과 `main` 병합 시 동일한 환경에서 코드를 검증해 **배포 가능한 상태의 코드만 기준 Branch에 유지하는 것**이다.
 
-따라서 PR과 main 병합 시점에 동일한 CI 환경에서 코드를 자동으로 검증하여 **배포 가능한 상태의 코드만 main에 유지**하도록 한다.
+V1에서는 다음 원칙을 적용한다.
 
-### B2C 서비스 관점
+- CI가 실패한 PR은 Merge하지 않는다.
+- Frontend는 Type / Lint / Build를 검증한다.
+- Backend는 Unit Test와 실제 데이터 저장소 연동을 검증한다.
+- AI 관련 Logic은 Prompt, Schema, Embedding/Vector Search 계약을 검증한다.
+- 배포 Artifact는 `main`의 최종 검증이 성공한 경우에만 생성한다.
+- Backend Image는 Git Commit SHA로 추적한다.
 
-Need U는 실제 사용자가 직접 사용하는 B2C 서비스이므로, main에 잘못된 코드가 반영되어 배포되면 로그인, 친구 조회, AI 대화, 추천 등 사용자 기능에 직접 영향을 준다.
+GitHub Branch Protection / Ruleset의 Required Status Check를 Merge 조건으로 사용한다.
 
-따라서 V1에서도 최소한 다음 원칙은 유지한다.
+- [GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 
-- CI가 실패한 PR은 기준 Branch에 Merge하지 않는다.
-- Backend의 핵심 비즈니스 로직은 Unit Test로 검증한다.
-- 실제 배포 버전을 Commit SHA로 추적할 수 있도록 한다.
-- main에 병합된 최종 상태를 다시 검증한 뒤 배포 Artifact를 생성한다.
-
-GitHub의 Branch Protection / Ruleset에서는 **Required Status Check가 성공해야 PR을 Merge하도록 강제**할 수 있으므로, CI 결과를 실제 Merge 조건으로 사용한다.
-
-[GitHub Docs - Protected Branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
-
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>1. CI 도구 선택</h2></summary>
-
+<a id="ci-tool"></a>
+## 1. CI 도구 선택
 
 
 ### 비교
@@ -75,7 +71,7 @@ V1 예상치는 다음과 같다.
 | Backend main 검사 | 약 3~7분 |
 | Frontend PR 검사 | 약 1~2분 |
 | Frontend main + E2E | 약 3~5분 |
-| AI CI | 약 1~3분 |
+| AI CI | 약 1~3분 (Prompt / Schema / Evaluation 중심) |
 
 예를 들어:
 ```
@@ -91,16 +87,8 @@ V1 예상치는 다음과 같다.
 
 CI 실행량이 예상보다 증가하면 불필요한 Workflow 실행 제거, Cache 적용 등을 먼저 검토한다.
 
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>2. Branch 및 CI Trigger 정책</h2></summary>
-
+<a id="branch"></a>
+## 2. Branch 및 CI Trigger 정책
 
 
 Need U는 다음 Branch 구조를 사용한다.
@@ -125,7 +113,8 @@ Backend는 2명의 개발자가 하나의 Spring Boot Application을 동시에 �
 추천
 MySQL
 Redis
-LLM 연동
+PostgreSQL + pgvector
+LLM / Embedding API 연동
 ```
 따라서 각 feature를 바로 main에 넣기보다 먼저 dev에서 통합하여 충돌이나 연동 문제를 확인하고, 실제 Release 후보만 main에 Merge한다.
 ```
@@ -199,17 +188,8 @@ hotfix → main
 이를 통해 다음 정기 배포에서 이미 수정한 장애가 다시 발생하는 것을 방지한다.
 
 
-
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>3. Frontend CI</h2></summary>
-
+<a id="frontend"></a>
+## 3. Frontend CI
 
 
 Need U Frontend는 React + Vite 기반이며, V1에서는 PR 단계에서 Type Check, Lint / Format, Build를 수행하고, main 병합 이후에는 Playwright 기반 E2E Test를 추가로 수행한다.
@@ -385,73 +365,63 @@ jobs:
           retention-days: 14
 ```
 
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>4. Backend CI</h2></summary>
-
-
+<a id="backend"></a>
+## 4. Backend CI
 
 Need U Backend는 Spring Boot 기반이며 Docker Image 단위로 배포한다.
 
-V1에서는 feature → dev PR에서는 Unit Test 중심으로 빠르게 검증하고, dev/hotfix → main Release 후보에서는 MySQL과 Redis를 이용한 Integration Test를 추가로 수행한다. Backend CI 자체에서는 E2E Test를 수행하지 않는다.
+V1에서는 `feature → dev` PR은 빠른 검증을 위해 Unit Test 중심으로 수행하고, `dev/hotfix → main` Release 후보에서는 실제 **MySQL + Redis + PostgreSQL/pgvector** 연동을 검증한다.
 
-```mermaid
-flowchart LR
-    A["PR 생성 / 수정"] --> B["Checkout"]
-    B --> C["Compile / Build"]
-    C --> D["Unit Test"]
-    D --> E["Format / Static Check"]
-    E --> F["Docker Image Build 확인"]
-    F --> G{"CI 성공?"}
+### Backend CI 흐름
 
-    G -->|실패| H["Merge 차단"]
-    G -->|성공| I["Merge 가능"]
+```text
+feature → dev PR
+Unit Test
+→ Build
+→ Format / Static Check
+→ Merge
 
-    I --> J{"main Merge?"}
-    J -->|아니오| K["종료"]
-    J -->|예| L["Build / Unit Test 재검증"]
+dev / hotfix → main PR
+Unit Test
+→ Build
+→ Integration Test
+   ├─ MySQL
+   ├─ Redis
+   └─ PostgreSQL + pgvector
+→ Docker Build Check
+→ Merge
 
-    L --> M["Docker Image Build"]
-    M --> N["Git Commit SHA Tag"]
-    N --> O["ECR Push"]
-    O --> P["CD 대기"]
+main Push
+최종 재검증
+→ Docker Image Build
+→ Git Commit SHA Tag
+→ ECR Push
 ```
 
 ### feature → dev
-빠른 검증 위주로 수행한다.
 
-```text
-Build
-↓
-Unit Test
-↓
-Format / Static Check
-```
+변경된 비즈니스 로직이 정상 동작하는지 빠르게 확인한다.
 
-### dev/hotfix → main
-Release 후보이므로 실제 MySQL과 Redis를 이용한 Integration Test와 Docker Image Build까지 확인한다.
+- Unit Test
+- Build
+- Format / Static Check
 
-```
-위 검사
-↓
-Integration Test
-↓
-Docker Image Build Check
-```
-Integration Test를 `main` 관련 PR에만 추가하는 이유는 Need U Backend가 MySQL과 Redis를 핵심 기능에서 사용하기 때문이다.
+### dev / hotfix → main
 
-Unit Test는 Mock 기반으로 검증하지만 Release 후보에서는 실제 DB/Redis와의 기본 연동도 한 번 더 검증한다.
+실제 배포 후보이므로 데이터 저장소와의 기본 연동까지 확인한다.
+
+- MySQL: 사용자, 친구, 상품 원본, 추천 결과 등 일반 서비스 데이터
+- Redis: AI 대화 State, TTL 기반 임시 상태, Cache
+- PostgreSQL + pgvector: 상품 Embedding 저장 및 Vector Search
+
+외부 LLM / Embedding API는 CI에서 실제 호출하지 않고 Mock 또는 Stub을 사용한다. API Key, 외부 장애, 호출 비용에 따라 CI 결과가 흔들리지 않도록 하기 위함이다.
 
 ### main Push
 
+`main`에 실제로 통합된 최종 상태를 다시 검증한 뒤 Docker Image를 생성한다.
+
 ```text
-재검증
+최종 검증
 ↓
 Docker Build
 ↓
@@ -490,10 +460,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: gradle
-
-      - run: chmod +x gradlew
 
       - name: Unit Test
         run: ./gradlew test
@@ -504,7 +472,6 @@ jobs:
   integration-check:
     needs: fast-check
 
-    # main으로 들어가는 Release 후보 또는 main 최종 상태에서만 수행
     if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
 
     runs-on: ubuntu-latest
@@ -525,14 +492,37 @@ jobs:
         ports:
           - 6379:6379
 
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: needu_ai_test
+        ports:
+          - 5432:5432
+
     steps:
       - uses: actions/checkout@v4
 
-      # 실제 프로젝트에 integrationTest Task가 구성된 경우 사용
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
       - name: Integration Test
+        env:
+          SPRING_PROFILES_ACTIVE: test
+          DB_NAME: needu_test
+          DB_USERNAME: test
+          DB_PASSWORD: test
+          AI_DB_URL: jdbc:postgresql://localhost:5432/needu_ai_test
+          AI_DB_USERNAME: test
+          AI_DB_PASSWORD: test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
         run: ./gradlew integrationTest
 
-      # Dockerfile 자체가 정상적으로 Build되는지도 확인
       - name: Docker Build Check
         run: docker build -t needu-backend:ci-check .
 
@@ -567,109 +557,65 @@ jobs:
             $REGISTRY/$ECR_REPOSITORY:${{ github.sha }}
 ```
 
-integrationTest Task는 실제 Backend 프로젝트에 해당 Task가 구성되어 있다는 전제이며, 없으면 Testcontainers 또는 별도의 Integration Test Task 구성 후 적용한다.
+`integrationTest` Task와 환경변수 이름은 실제 Backend 프로젝트 구조가 확정되면 맞춘다.
+
+> Dockerfile의 `bootJar`는 JAR 생성 역할만 담당한다. Unit / Integration Test는 CI에서 먼저 수행하고, 검증을 통과한 `main` Commit만 Production Image로 생성한다.
 
 
----
+<a id="ai"></a>
+## 5. AI CI
 
-### Backend Unit Test 실행 시점별 역할
+V1에서는 **별도의 AI Server를 운영하지 않는다.**
 
-#### PR 생성 및 수정 시
-
-> **이 변경을 합쳐도 되는가?**
-
-다음을 확인한다.
-
-- 수정한 비즈니스 로직이 정상적으로 동작하는지 확인
-- 기존 기능이 변경으로 인해 깨지지 않았는지 확인
-- 문제가 있는 코드가 `dev` 또는 `main`에 들어가는 것을 방지
-
-#### main Merge 이후
-
-> **실제로 여러 변경이 합쳐진 최종 코드도 정상인가?**
-
-다음을 확인한다.
-
-- 다른 PR과 통합된 최종 상태 재검증
-- 실제 배포 후보인 main 상태 확인
-- Docker Image를 생성하기 전 마지막 Backend 로직 검증
-
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>5. AI CI</h2></summary>
-
-
-
-V1에서는 별도의 AI Server를 운영하지 않는다.
+AI 기능은 Backend가 외부 LLM / Embedding API와 PostgreSQL + pgvector를 연결해 수행한다.
 
 ```text
 User
 ↓
 Backend
-↓
-External LLM API
-↓
-Backend
+├─ External LLM API
+├─ Embedding API
+├─ Redis
+├─ PostgreSQL + pgvector
+└─ MySQL
 ↓
 User
 ```
 
-하지만 AI Repository 자체는 사용한다.
+AI Repository는 별도 Production Server를 배포하기 위한 Repository가 아니라 다음 자산을 관리하고 검증하는 용도로 사용한다.
 
-AI Repository에서는 다음과 같은 자산을 관리한다.
 - Prompt
 - LLM 응답 Schema
-- 추천/취향 분석 Logic
+- 취향 추출 Logic
+- 추천 Logic
+- 상품 검색용 Description / Catalog 규칙
+- Embedding 관련 전처리 규칙
+- Vector Search / Ranking 규칙
 - Parsing Rule
-- Evaluation Code
-- Evaluation Data
+- Evaluation Code / Data
 
-따라서:
-
-```text
-AI Server 없음
-≠
-AI CI 필요 없음
-```
-Branch 구조는:
+### AI PR 검증
 
 ```text
-feature/*
-   ↓
- main
-```
-PR에서는 가능한 범위에서:
-
-```text
+feature → main PR
 Prompt / Logic Test
-↓
-응답 Schema 검증
-↓
-Evaluation
+→ Schema 검증
+→ Catalog / Embedding 규칙 검증
+→ Evaluation
+→ Merge
 ```
-을 수행한다.
 
-AI는 별도 Docker Image나 Production Server가 없으므로 **독립적인 Production CD는 구성하지 않는다.**
+외부 LLM / Embedding API는 CI에서 매번 실제 호출하지 않고 가능한 범위에서 Mock, Fixture, 고정 Evaluation Data를 사용한다.
 
-검증된 AI Logic은 Backend에 반영되고 실제 배포는 Backend CI/CD를 통해 수행된다.
+Embedding Model 또는 검색 문서 Schema가 변경되는 경우에는 기존 Vector와의 호환 여부와 재임베딩 필요 여부를 함께 확인한다.
 
+AI는 별도 Docker Image나 Production Server를 운영하지 않으므로 **독립적인 Production CD는 구성하지 않는다.**
 
----
-
-
+검증된 AI Logic이 Backend 구현에 반영되면 실제 Production 배포는 Backend CI/CD를 통해 수행한다.
 
 
-</details>
-
-<details>
-<summary><h2>6. Docker Image 관리</h2></summary>
-
+<a id="docker"></a>
+## 6. Docker Image 관리
 
 
 ### Docker Registry 사용 이유
@@ -679,37 +625,26 @@ Backend Docker Image의 Registry로 **Amazon ECR**을 사용한다.
 
 ### ECR을 사용하는 이유
 
-CI와 CD를 분리하기 때문에 CI에서 생성하고 검증한 Docker Image를 실제 배포 시점까지 보관할 위치가 필요하다.
+CI에서 생성한 Backend Docker Image를 CD까지 동일한 Artifact로 사용하기 위해 Amazon ECR Private Repository를 사용한다.
+
+- **Build Once, Deploy Many**: 운영 EC2에서 다시 Build하지 않고 CI에서 생성한 Image를 그대로 배포한다.
+- **버전 추적**: Git Commit SHA Tag로 운영 버전을 확인하고 Rollback할 수 있다.
+- **AWS 인증 통합**: GitHub Actions OIDC와 EC2 IAM Role을 이용해 장기 Registry Credential을 줄인다.
+- **Private Repository**: Backend 구현과 서비스 로직을 불필요하게 외부에 공개하지 않는다.
 
 ```text
 GitHub Actions
-      ↓
+↓
 Docker Image Build
-      ↓
-Amazon ECR
-      ↓
+↓
+Amazon ECR Private
+↓
 CD
-      ↓
+↓
 EC2
-      ↓
+↓
 Docker Compose
 ```
-
-
-
-운영 EC2에서 Source Code를 다시 받아 Build하지 않고, CI에서 검증한 동일한 Docker Image를 CD에서 그대로 배포한다(Build Once, Deploy Many). 이를 통해 CI에서 검증한 결과물과 실제 운영에 배포한 결과물이 달라지는 문제를 줄인다.
-
-**저장 위치로 "ECR"을, 그중에서도 "Private"을 선택한 이유는 배포 보안이 아니라 서비스 측면의 판단이다.**
-
-배포를 누가 실행할 수 있는가는 이미 SSM/IAM 서명 검증으로 완전히 통제되고 있어서, Registry를 Public으로 바꿔도 "배포가 뚫리는" 문제는 생기지 않는다. ECR·Private을 선택한 실제 이유는 다음과 같다.
-
-- **타 서비스로부터 서비스 로직 노출 방지**: Backend 이미지 안에는 컴파일된 Spring Boot 코드가 그대로 들어 있다. 카카오 로그인 처리 흐름, 친구·취향 기반 선물 추천 로직, LLM에 전달하는 프롬프트 구성 방식은 Need U가 다른 선물 추천 서비스와 차별화하는 핵심 자산이다. 이미지가 공개되면 역디컴파일로 이 구현 방식이 그대로 드러나, 유사 서비스가 우리 추천 로직이나 AI 대화 설계를 그대로 참고·복제할 수 있게 된다. 선물 추천이라는 시장에서 이 로직 자체가 경쟁력이므로 외부에 노출할 이유가 없다.
-- **배포 파이프라인의 안정성 확보**: Need U는 새벽 시간대에 정해진 배포 창 안에서 배포를 마쳐야 한다. Public Registry는 우리 팀 외 누구나 pull할 수 있는 대상이라 저장소 성격에 따라 pull 요청 횟수 제한이 걸릴 수 있는데, 하필 배포 창 안에서 이 제한에 걸려 CD가 실패하면 그날 배포 자체가 무산된다. 우리 계정 안에서만 통용되는 저장소를 쓰면 이런 외부 요인으로 배포 시점이 흔들릴 위험이 없다.
-- **AWS 중심 인프라와의 운영 일치**: Need U는 EC2, SSM, IAM 등 AWS 서비스를 중심으로 인프라를 구성했다. ECR은 EC2 Instance Profile(IAM)로 자동 인증되므로, Docker Hub처럼 별도 계정·토큰을 새로 발급·관리할 필요가 없다. 클라우드 담당이 2명뿐인 팀 구성을 감안하면, 이미 쓰고 있는 인증 체계 하나로 통일하는 편이 실제 운영 부담을 줄인다.
-- **비용 대비 실익**: 이 규모(이미지 1개, 용량 몇 GB)에서 ECR 비용은 월 $0.5 안팎이다. Private 저장소를 유지하는 데 드는 비용이 사실상 없으므로, 위 이유들로 얻는 이득(로직 보호, 배포 안정성, 운영 단순화)을 포기할 이유가 없다.
-
-즉, ECR을 쓰는 1차 이유는 "CI와 CD 사이에 이미지를 보관할 장소가 필요하다"는 구조적 이유이고, 그중 Public이 아닌 Private을 쓰는 이유는 "배포가 안전한가"가 아니라 "선물 추천이라는 우리 서비스의 핵심 로직을 타 서비스에 노출하지 않기 위함"이라는 서비스 측면의 판단이다.
-
 
 ### Docker Image / Artifact 관리
 
@@ -860,16 +795,8 @@ needu-backend:a82f3c1 재배포
 - 저장 비용 관리가 필요한 경우
 - 더 이상 Rollback에 사용할 가능성이 없는 오래된 Image가 많아진 경우
 
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>7. CI 보안</h2></summary>
-
+<a id="security"></a>
+## 7. CI 보안
 
 
 Backend CI가 ECR에 Docker Image를 Push하려면 GitHub Actions가 AWS Resource에 접근할 권한이 필요하다.
@@ -902,29 +829,19 @@ GitHub 공식 문서에서도 OIDC를 이용하면 장기 AWS Credential을 GitH
 
 [GitHub Docs - OIDC in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
 
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>8. 실패 처리 정책</h2></summary>
-
-
+<a id="failure"></a>
+## 8. 실패 처리 정책
 
 
 | 실패 | 처리 |
 | --- | --- |
 | Frontend Type/Lint/Build | Merge 차단 |
 | Backend Unit Test/Build | Merge 차단 |
-| Backend Integration Test | main Merge 차단 |
+| Backend Integration Test (MySQL / Redis / PostgreSQL + pgvector) | main Merge 차단 |
 | Docker Build Check | main Merge 차단 |
-| AI 검증 | main Merge 차단 |
+| AI Prompt / Schema / Evaluation 검증 | AI main Merge 차단 |
 | Frontend main E2E 실패 | GitHub Actions Artifact 생성 중단 |
 | Backend main CI 실패 | ECR Push 중단 |
-
 
 
 `main` Push 이후 발생하는 실패는 이미 Merge가 완료된 상태이므로 Merge 자체를 되돌리는 것이 아니라 **배포 Artifact 생성 자체를 중단**한다.
@@ -955,17 +872,8 @@ CI 실패 결과는 다음을 통해 확인한다.
 
 담당 개발자는 실패 원인을 확인한 후 코드를 수정하고 다시 Push하여 CI를 재실행한다.
 
----
-
-
-
-
-</details>
-
-<details>
-<summary><h2>9. 최종 CI 흐름</h2></summary>
-
-
+<a id="flow"></a>
+## 9. 최종 CI 흐름
 
 ### Frontend
 
@@ -994,19 +902,22 @@ Production Build
 
 ```text
 feature → dev PR
-Build
-→ Unit Test
+Unit Test
+→ Build
 → Merge
 
 dev / hotfix → main PR
-Build
-→ Unit Test
+Unit Test
+→ Build
 → Integration Test
+   ├─ MySQL
+   ├─ Redis
+   └─ PostgreSQL + pgvector
 → Docker Build Check
 → Merge
 
 main Push
-재검증
+최종 재검증
 → Docker Build
 → SHA Tag
 → ECR Push
@@ -1016,36 +927,27 @@ main Push
 
 ```text
 feature → main PR
-Prompt / Logic / Schema / Evaluation
+Prompt / Logic
+→ Schema
+→ Catalog / Embedding 규칙
+→ Evaluation
+→ Merge
 
-main
-→ 검증된 AI Logic 상태
-
-Production CD 없음
+Production Server / 독립 CD 없음
+→ 검증된 Logic을 Backend에 반영
 ```
 
----
 
+<a id="final"></a>
+## V1 최종 기준
 
+Need U V1 CI는 **문제가 있는 변경의 Merge를 차단하고, `main`의 최종 상태에서만 배포 Artifact를 생성하는 것**을 목표로 한다.
 
+- Frontend: Type Check → Lint → Build → main E2E → `dist/` Artifact
+- Backend: Unit Test → MySQL/Redis/PostgreSQL+pgvector Integration Test → Docker Build → ECR Push
+- AI: Prompt / Schema / Catalog / Embedding / Evaluation 검증
+- 외부 LLM / Embedding API는 CI에서 Mock 중심으로 검증
+- Backend Docker Image는 Git Commit SHA로 버전 관리
+- CI 실패 시 CD를 진행하지 않고 기존 운영 버전을 유지
 
-</details>
-
-<details>
-<summary><h2>V1 최종 기준</h2></summary>
-
-
-
-Need U V1에서는 PR 단계에서 문제가 있는 코드가 기준 Branch에 병합되는 것을 차단하고, main에 실제로 통합된 최종 상태를 다시 검증한다.
-
-Frontend는 PR 단계에서 Type Check, Lint / Format, Vite Build를 수행하고, main 병합 이후에는 Production Build로 `dist`를 생성한 뒤 Playwright E2E Test를 수행한다.
-
-Backend는 PR 단계에서 Compile / Build, Unit Test, Format / Static Check, Docker Image Build를 수행하고, main 병합 이후에는 최종 검증된 Docker Image에 Git Commit SHA Tag를 부여하여 Amazon ECR에 저장한다.
-
-Frontend E2E Test 또는 Backend main CI가 실패한 경우 실제 운영 CD를 진행하지 않는다.
-
-실제 EC2 운영 배포는 CI와 분리된 CD Pipeline에서 수행한다.
-
-
-</details>
-
+실제 EC2 배포는 CI와 분리된 CD Pipeline에서 수행한다.
