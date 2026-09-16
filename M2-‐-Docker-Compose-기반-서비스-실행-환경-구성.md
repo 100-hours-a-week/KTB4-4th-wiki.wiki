@@ -1,19 +1,19 @@
 ## 1. 목적
 
-M1에서 확정한 Backend Image Contract를 실제 V1 EC2 실행 환경에 연결한다.
+M1에서 확정한 Backend Image Contract와 AI Server Image Contract를 실제 V1 EC2 실행 환경에 연결한다.
 
-V1에서는 Backend와 Redis를 Docker Container로 실행하고, Nginx와 MySQL은 EC2 Host에서 관리한다. 각 Container를 개별적으로 실행하면 Environment Variable, Network, Health Check, Restart Policy 등의 실행 설정을 명령마다 반복해서 관리해야 한다.
+V1에서는 **Backend, FastAPI AI Server, Redis를 Docker Container로 실행**하고, **Nginx와 MySQL, PostgreSQL + pgvector는 EC2 Host에서 관리**한다. 각 Container를 개별적으로 실행하면 Environment Variable, Network, Health Check, Restart Policy 등의 실행 설정을 명령마다 반복해서 관리해야 한다.
 
 - 현재 문제
-  - M1에서 생성한 Backend Image를 EC2에서 동일한 실행 설정으로 실행할 필요가 있다.
-  - Backend와 Redis의 Container 실행 설정을 개별적으로 관리해야 한다.
-  - Container 재시작 및 Backend Image 교체 시 동일한 실행 설정을 반복해서 적용해야 한다.
+  - M1에서 생성한 Backend와 AI Server Image를 EC2에서 동일한 실행 설정으로 실행할 필요가 있다.
+  - Backend, AI Server, Redis의 Container 실행 설정을 개별적으로 관리해야 한다.
+  - Container 재시작 및 Image 교체 시 동일한 실행 설정을 반복해서 적용해야 한다.
 - 목표
-  - Docker Compose로 Backend와 Redis의 실행 환경을 관리한다.
-  - M1 Backend Image Contract를 Compose 실행 환경에 연결한다.
+  - Docker Compose로 Backend, AI Server, Redis의 실행 환경을 관리한다.
+  - M1에서 정의한 Backend와 AI Server Image Contract를 Compose 실행 환경에 연결한다.
   - Environment Variable, Health Check, Restart Policy, Logging을 Compose에서 관리한다.
-  - Backend Image를 변경할 때 Backend Container만 교체할 수 있도록 구성한다.
-  - MySQL과 Nginx는 Container 수명주기와 분리하여 Host에서 관리한다.
+  - Backend 또는 AI Server Image를 변경할 때 해당 Service만 교체할 수 있도록 구성한다.
+  - Nginx와 Database는 Container 수명주기와 분리하여 Host에서 관리한다.
 
 ---
 
@@ -26,39 +26,52 @@ Docker Compose 파일을 작성하기 전에 **Compose 파일 형식, Service �
 | Compose 실행 방식 | Docker Compose V2 `docker compose` | 현재 Docker Compose CLI를 사용하고 `docker-compose` 명령과 구분하기 위해 |
 | Compose 파일 형식 | Compose Specification | 현재 권장되는 Compose 파일 형식이므로 |
 | `version` 필드 | 사용하지 않음 | 최상위 `version` 필드는 obsolete이며 Compose는 최신 Specification으로 파일을 해석하므로 |
-| Service 구성 | `backend`, `redis` | V1에서 Container로 실행하는 구성요소만 Compose에서 관리 |
-| Backend Image | ECR `needu-backend:<Commit SHA>` | M1에서 정의한 Image Contract를 그대로 사용하고 배포 버전을 식별하기 위해 |
+| Service 구성 | `backend`, `ai-server`, `redis` | V1에서 Container로 실행하는 구성요소를 Compose에서 관리 |
+| Backend Image | ECR `needu-backend:<Commit SHA>` | M1에서 정의한 Backend Image Contract를 그대로 사용하고 배포 버전을 식별하기 위해 |
+| AI Server Image | ECR `needu-ai-server:<Commit SHA>` | M1에서 정의한 AI Server Image Contract를 그대로 사용하고 배포 버전을 식별하기 위해 |
 | Redis Image | `redis:7-alpine` | V1에서 정의한 Redis 실행 환경을 사용하기 위해 |
-| Network | `host` | V1의 Backend, Redis, MySQL이 하나의 EC2에서 실행되므로 localhost 기반 통신으로 단순화 |
+| Network | `host` | V1의 Backend, AI Server, Redis, MySQL, PostgreSQL이 하나의 EC2에서 실행되므로 localhost 기반 통신으로 단순화 |
 | `ports` | 사용하지 않음 | Host Network에서는 Container가 Host Network를 직접 사용하므로 별도 Port Mapping이 필요하지 않음 |
-| Environment Variable | Compose `.env` → `environment` → Backend | 환경별 설정과 Secret을 Docker Image와 분리하기 위해 |
-| Service Dependency | Backend → Redis `service_healthy` | Backend가 Redis의 실행 여부가 아니라 실제 요청 처리 가능 상태를 확인한 후 시작하도록 하기 위해 |
+| Environment Variable | Compose `.env` → `environment` → Container | 환경별 설정과 Secret을 Docker Image와 분리하기 위해 |
+| Backend → Redis | `localhost:6379` | Host Network를 사용하므로 Redis에 localhost로 접근 |
+| Backend → AI Server | `localhost:8000` | AI Server를 외부에 공개하지 않고 동일 EC2 내부에서 통신 |
+| AI Server → Redis | `localhost:6379` | AI Server에서 필요한 상태 및 Cache를 동일 EC2의 Redis로 접근 |
+| AI Server → PostgreSQL | `localhost:5432` | V1 PostgreSQL + pgvector를 Host Process로 관리하므로 localhost로 접근 |
+| Service Dependency | Backend, AI Server → Redis `service_healthy` | Application이 Redis의 실제 요청 처리 가능 상태를 확인한 후 시작하도록 하기 위해 |
 | Backend Health Check | `/actuator/health` | M1에서 정의한 Backend Health Endpoint를 실행 환경에서 확인하기 위해 |
+| AI Server Health Check | `/health` | AI Server Application이 실제로 요청을 처리할 수 있는 상태인지 확인하기 위해 |
 | Redis Health Check | `redis-cli ping` | Redis가 실제 요청을 처리할 수 있는 상태인지 확인하기 위해 |
 | Health Check 정책 | Compose에서 `interval`, `timeout`, `retries`, `start_period` 설정 | Container 실행 환경에 따른 운영 정책을 Image와 분리하기 위해 |
 | Restart Policy | `unless-stopped` | 예상하지 못한 Container 종료 시 자동 복구하고 운영자가 의도적으로 중지한 경우에는 재시작하지 않기 위해 |
-| Redis Volume | 사용하지 않음 | V1 Redis는 Cache, Session, Rate Limit 등 임시 상태 저장 용도로 사용하며 영구 데이터는 MySQL에서 관리 |
+| Redis Volume | 사용하지 않음 | V1 Redis는 Cache, Session, Rate Limit 등 임시 상태 저장 용도로 사용하며 영구 데이터는 Database에서 관리 |
 | Backend Volume | 사용하지 않음 | Backend Container 자체에는 영구 데이터를 저장하지 않고 Image 교체 방식으로 배포 |
+| AI Server Volume | 사용하지 않음 | V1 AI Server는 모델 파일을 Container 내부에 영구 저장하지 않고 외부 LLM/Embedding API를 사용 |
 | Logging | `json-file` + Rotation | Container Log가 EC2 Disk를 계속 점유하는 것을 방지하기 위해 |
 
 ### 선택하지 않은 대안
 
 ```text
 docker run
-→ Backend와 Redis의 Image, Environment, Network, Health Check,
-  Restart Policy를 개별 명령에서 반복해서 관리해야 하므로 Compose 사용
+→ Backend, AI Server, Redis의 Image, Environment, Network,
+  Health Check, Restart Policy를 개별 명령에서 반복해서 관리해야 하므로 Compose 사용
 
 Compose에서 모든 서비스를 관리
-→ V1에서 Container로 실행하는 Backend와 Redis만 Compose에 포함하고,
-  Nginx와 MySQL은 Host에서 독립적으로 관리
+→ V1에서 Container로 실행하는 Backend, AI Server, Redis만 Compose에 포함하고,
+  Nginx와 MySQL, PostgreSQL + pgvector는 Host에서 독립적으로 관리
 
 Bridge Network
 → Container 간 서비스 이름 기반 통신에는 적합하지만,
-  V1에서는 MySQL이 Host Process이고 모든 구성요소가 하나의 EC2에 고정되어 있다.
-  Redis와 MySQL 모두 localhost로 접근할 수 있는 Host Network를 사용하여 구성을 단순화
+  V1에서는 MySQL과 PostgreSQL + pgvector가 Host Process이고
+  모든 구성요소가 하나의 EC2에 고정되어 있다.
+  Backend와 AI Server가 Redis 및 Host Database에 localhost로 접근할 수 있도록
+  Host Network를 사용하여 구성을 단순화
 
 Redis Volume
 → V1 Redis는 영구 데이터 저장소가 아니므로 사용하지 않음
+
+AI Server Volume
+→ V1에서는 자체 모델 파일을 Container에 영구 저장하지 않고
+  외부 LLM/Embedding API를 사용하므로 사용하지 않음
 
 Compose 파일의 version: "3.x"
 → 현재 Compose Specification을 사용하며 최상위 version 필드는 obsolete이므로 사용하지 않음
@@ -82,18 +95,26 @@ EC2
 │  ├─ Backend Container
 │  │  └─ localhost:8080
 │  │
+│  ├─ AI Server Container
+│  │  └─ localhost:8000
+│  │
 │  └─ Redis Container
 │     └─ localhost:6379
 │
-└─ MySQL
-   └─ /data/mysql → EBS
+├─ MySQL
+│  └─ /data/mysql → EBS
+│
+└─ PostgreSQL + pgvector
+   └─ /data/postgresql → EBS
 ```
 
-Frontend는 별도 Container로 실행하지 않고 Build 결과물인 `dist/`를 Nginx Root Directory에 배포한다.
+Frontend는 별도 Container로 실행하지 않고 Build 결과물인 dist/를 Nginx Root Directory에 배포한다.
 
-Nginx는 HTTPS 진입점이므로 Backend Container의 재시작 및 Compose 재배포와 수명주기를 분리한다.
+Nginx는 HTTPS 진입점이므로 Backend 및 AI Server Container의 재시작과 Compose 재배포의 영향을 직접 받지 않도록 Host에서 독립적으로 관리한다.
 
-MySQL은 사용자 정보와 취향 등 영구 데이터를 저장하므로 Container로 관리하지 않고 Host Process로 실행하며 데이터 디렉터리는 EBS에 둔다.
+MySQL과 PostgreSQL + pgvector는 영구 데이터를 저장하므로 Container로 관리하지 않고 Host Process로 실행하며 데이터 디렉터리는 EBS에 둔다.
+
+AI Server는 V1에서 별도의 FastAPI Application으로 실행하며, 외부에서 직접 접근하지 않고 Backend의 내부 API 요청을 처리한다.
 
 ### 요청 흐름
 
@@ -106,10 +127,15 @@ localhost:8080
 ↓
 Backend
 ├─ localhost:6379 → Redis
-└─ localhost:3306 → MySQL
+├─ localhost:3306 → MySQL
+└─ localhost:8000 → AI Server
+                   ├─ localhost:6379 → Redis
+                   └─ localhost:5432 → PostgreSQL + pgvector
 ```
 
-V1에서는 Host Network를 사용하므로 Backend Container에서 Redis와 MySQL을 모두 `localhost`로 접근한다.
+V1에서는 Host Network를 사용하므로 Backend와 AI Server가 Redis 및 Host Process로 실행되는 Database에 localhost로 접근한다.
+
+AI Server의 8000 포트는 외부에 공개하지 않고 EC2 내부에서 Backend와 통신한다.
 
 ## Compose Service 구성
 
@@ -130,9 +156,10 @@ services:
       SPRING_DATA_REDIS_HOST: localhost
       SPRING_DATA_REDIS_PORT: 6379
 
+      AI_SERVER_URL: http://localhost:8000
+
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      LLM_API_KEY: ${LLM_API_KEY}
       JWT_SECRET: ${JWT_SECRET}
 
     depends_on:
@@ -142,10 +169,57 @@ services:
     restart: unless-stopped
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -f http://localhost:8080/actuator/health || exit 1"
+        ]
       interval: 10s
-      timeout: 5s
+      timeout: 3s
       retries: 5
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ai-server:
+    image: ${AI_SERVER_IMAGE}
+
+    network_mode: host
+
+    environment:
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${VECTOR_DB_NAME}
+      POSTGRES_USER: ${VECTOR_DB_USERNAME}
+      POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD}
+
+      LLM_API_KEY: ${LLM_API_KEY}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
       start_period: 30s
 
     logging:
@@ -205,6 +279,7 @@ M1에서 정의한 Environment Variable Naming을 그대로 사용한다.
 
 ```env
 BACKEND_IMAGE=
+AI_SERVER_IMAGE=
 
 SPRING_PROFILES_ACTIVE=prod
 
@@ -212,14 +287,23 @@ DB_NAME=needu
 DB_USERNAME=
 DB_PASSWORD=
 
+VECTOR_DB_NAME=
+VECTOR_DB_USERNAME=
+VECTOR_DB_PASSWORD=
+
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
 
 LLM_API_KEY=
+EMBEDDING_API_KEY=
 JWT_SECRET=
 ```
 
-`BACKEND_IMAGE`는 Compose가 ECR의 배포 대상 Image를 지정하는 데 사용한다. 그 외 변수는 Backend Container에서 Spring Boot가 사용하는 Application 환경변수만 `environment`를 통해 주입한다.
+BACKEND_IMAGE는 Compose가 ECR의 Backend 배포 대상 Image를 지정하는 데 사용한다.
+
+AI_SERVER_IMAGE는 Compose가 ECR의 AI Server 배포 대상 Image를 지정하는 데 사용한다.
+
+그 외 변수는 각 Application에서 사용하는 환경변수를 Container에 주입한다.
 
 Secret 값은 Git Repository에 포함하지 않고 EC2 배포 환경에서 관리한다.
 
@@ -237,54 +321,58 @@ healthcheck:
       "curl -f http://localhost:8080/actuator/health || exit 1"
     ]
   interval: 10s
-  timeout: 5s
+  timeout: 3s
   retries: 5
   start_period: 30s
 ```
 
-### `interval: 10s`
+### interval: 10s
 
 `interval`은 Health Check 사이의 간격이다.
 
-Need U V1은 Peak Traffic이 약 **0.16 RPS**로 낮기 때문에 Health Check 자체가 처리량의 주요 부담이 되지 않는다. 반면 단일 EC2에서 Backend가 장애가 발생하면 별도의 Backend Instance가 이를 대신 처리하지 않으므로 장애 상태를 너무 늦게 발견하는 것도 적절하지 않다.
+Need U V1은 Peak Traffic이 약 0.16 RPS로 낮기 때문에 Health Check 자체가 처리량의 주요 부담이 되지 않는다. 반면 단일 EC2에서 Backend가 장애가 발생하면 별도의 Backend Instance가 이를 대신 처리하지 않으므로 장애 상태를 너무 늦게 발견하는 것도 적절하지 않다.
 
-따라서 **수 초 단위로 지속적인 상태 확인이 가능하면서도 불필요한 Check 요청을 과도하게 발생시키지 않는 10초 주기**를 사용한다.
+따라서 수 초 단위로 지속적인 상태 확인이 가능하면서도 불필요한 Check 요청을 과도하게 발생시키지 않는 10초 주기를 사용한다.
 
-공개된 Spring Boot + Docker Compose 사례에서도 Actuator Health Endpoint에 10초 주기를 사용하는 사례가 확인된다.
+10초는 공식 권장값이 아니라 V1의 낮은 트래픽과 단일 인스턴스 운영 특성을 고려하여 선정한 초기 운영값이다.
 
-> 여기서 중요한 것은 `10초가 공식 권장값`이라고 주장하는 게 아니라, **Need U의 낮은 트래픽 + 단일 인스턴스 운영 특성에서 선택한 운영값이고, 실제 Spring Boot 사례가 이 선택의 참고 범위를 제공한다**는 것이다.
+---
 
-### `timeout: 5s`
+### timeout: 3s
 
 `timeout`은 한 번의 Health Check가 완료되어야 하는 최대 시간이다.
 
-Health Check 대상은 외부 네트워크 요청이 아니라 동일 EC2의 `localhost:8080/actuator/health`이다. 따라서 정상 상태에서 수 초 이상 응답을 기다리는 것은 불필요하다.
+Health Check 대상은 외부 네트워크 요청이 아니라 동일 EC2의 `localhost:8080/actuator/health`이다. 따라서 정상 상태에서 수 초 이상 응답을 기다릴 이유가 없다.
 
-Spring Boot + Docker Compose의 실제 사례에서도 Actuator Health Check에 **5초 timeout**을 사용한다.
+Backend와 Redis 모두 동일 EC2의 `localhost`를 대상으로 Health Check를 수행하므로, Backend만 Redis보다 긴 timeout을 둘 명확한 근거가 없다.
 
-따라서 V1에서는 **5초 이내에 Health Endpoint가 응답하지 않으면 해당 Check를 실패로 처리**한다.
+따라서 V1에서는 3초를 초기 운영값으로 설정한다.
 
-### `retries: 5`
+---
 
-단일 Health Check 실패만으로 Backend를 장애 상태로 판단하면 일시적인 JVM GC나 순간적인 응답 지연에도 `unhealthy` 상태가 발생할 수 있다.
+### retries: 5
+
+단일 Health Check 실패만으로 Backend를 장애 상태로 판단하면 일시적인 JVM GC나 순간적인 응답 지연에도 unhealthy 상태가 발생할 수 있다.
 
 반대로 `retries`를 지나치게 크게 설정하면 지속적인 장애를 감지하는 데 시간이 오래 걸릴 수 있다.
 
-V1은 단일 EC2에서 Backend를 운영하므로 **일시적인 실패는 허용하면서 지속적인 장애는 감지할 수 있는 수준의 연속 실패 기준이 필요하다.**
+V1은 단일 EC2에서 Backend를 운영하므로 일시적인 실패는 허용하면서 지속적인 장애는 감지할 수 있는 수준의 연속 실패 기준이 필요하다.
 
-이에 따라 Health Check가 **연속 5회 실패한 경우 Backend를 `unhealthy` 상태로 판단**하도록 설정한다.
+이에 따라 Health Check가 연속 5회 실패한 경우 Backend를 `unhealthy` 상태로 판단하도록 설정한다.
 
-`5회`는 Docker Compose 공식 예시에서 사용하는 값을 참고한 **V1 초기 운영 기준**으로 선정한다. 실제 운영 이후에는 Backend의 startup time, 응답 지연 및 장애 발생 패턴을 측정하여 `retries` 값을 조정한다.
+5회는 Docker Compose 공식 예시를 참고한 V1 초기 운영 기준이며, 실제 운영 이후 Backend의 응답 지연 및 장애 패턴을 측정하여 조정한다.
 
-### `start_period: 30s`
+---
+
+### start_period: 30s
 
 `start_period`는 Container가 시작된 직후 Application이 초기화되는 동안 발생한 Health Check 실패를 `retries`에 포함하지 않도록 하는 초기 유예시간이다.
 
 Backend Container가 시작되면 JVM 실행 이후 Spring Application Context 초기화, Bean 생성 및 Database/Redis 연결 등의 과정이 수행되므로, Container가 실행된 직후부터 Health Check 실패를 장애로 판단하는 것은 적절하지 않다.
 
-Docker Compose 공식 startup-order 예시에는 Database Service의 Health Check에 `start_period: 30s`를 사용하고 있으며, 초기화에 필요한 시간을 고려하여 Health Check 실패를 재시도 횟수에 포함하지 않는 방식으로 구성한다.
+Docker Compose 공식 startup-order 예시에는 Database Service의 Health Check에 `start_period: 30s`를 사용하고 있다.
 
-따라서 V1에서는 **Docker Compose 공식 예시를 참고하여 `start_period: 30s`를 초기 운영값으로 설정**한다.
+따라서 V1에서는 30초를 초기 운영값으로 설정한다.
 
 실제 Backend의 초기 기동 시간이 30초를 초과하는 경우에는 배포 환경의 startup time을 측정하여 해당 값을 조정한다.
 
@@ -394,49 +482,68 @@ compose.yml
 ## 4. 협업 및 확인 사항
 
 | 파트 | 확인 내용 | 결과 |
-| --- | --- | --- |
+|---|---|---|
 | M1 Backend | Backend Image URI | `needu-backend:<Commit SHA>` |
+| M1 AI Server | AI Server Image URI | `needu-ai-server:<Commit SHA>` |
 | Backend | Application Port | `8080` |
+| AI Server | Application Port | `8000` |
 | Backend | 운영 Profile | `prod` |
 | Backend | Health Endpoint | `/actuator/health` |
+| AI Server | Health Endpoint | `/health` |
 | Backend | Database 접근 | `localhost:3306` |
 | Backend | Redis 접근 | `localhost:6379` |
+| Backend | AI Server 접근 | `localhost:8000` |
+| AI Server | Redis 접근 | `localhost:6379` |
+| AI Server | PostgreSQL + pgvector 접근 | `localhost:5432` |
 | Backend | Environment Variable | `.env` 기반 주입 |
+| AI Server | Environment Variable | `.env` 기반 주입 |
 | Backend | Runtime Image | `curl` 존재 여부 확인 필요 |
+| AI Server | Runtime Image | Python 기반 Health Check 실행 여부 확인 필요 |
 | Frontend | Production Build 결과물 | `dist/` |
 | Frontend | API Base Path | `/api` |
 | Nginx | Backend Proxy | `localhost:8080` |
-| Infra | Compose 관리 범위 | Backend + Redis |
+| Infra | Compose 관리 범위 | Backend + AI Server + Redis |
 | Infra | Network | Host |
 | Infra | MySQL 실행 방식 | Host Process |
+| Infra | PostgreSQL + pgvector 실행 방식 | Host Process |
 | Infra | MySQL Data | EBS |
+| Infra | PostgreSQL Data | EBS |
 | Infra | Redis Persistence | 사용하지 않음 |
 
-M1에서 정의한 Backend Image Contract의 Port, Profile, Health Endpoint, DB / Redis 접근 방식을 M2 Compose에서 그대로 사용한다.
+M1에서 정의한 Backend와 AI Server Image Contract의 Port, Health Endpoint, Environment Variable 및 외부 의존성 접근 방식을 M2 Compose에서 그대로 사용한다.
 
-Backend 개발 과정에서 Environment Variable이 추가되는 경우 Compose의 `environment`와 `.env`를 함께 갱신한다.
+Backend 또는 AI Server 개발 과정에서 Environment Variable이 추가되는 경우 Compose의 `environment`와 `.env`를 함께 갱신한다.
 
 ---
 
 ## 5. 검증 결과
 
 | 확인 항목 | 결과 | 비고 |
-| --- | --- | --- |
+|---|---|---|
 | Compose 버전 확인 | 성공 / 실패 | `docker compose version` |
 | Compose Specification 확인 | 성공 / 실패 | `docker compose config` |
 | Compose 설정 검증 | 성공 / 실패 | `docker compose config` |
 | Backend Container 실행 | 성공 / 실패 | `docker compose up -d` |
+| AI Server Container 실행 | 성공 / 실패 | `docker compose up -d` |
 | Redis Container 실행 | 성공 / 실패 | `docker compose up -d` |
 | Backend Health Check | 성공 / 실패 | `/actuator/health` |
+| AI Server Health Check | 성공 / 실패 | `/health` |
 | Redis Health Check | 성공 / 실패 | `redis-cli ping` |
 | Backend → Redis 연결 | 성공 / 실패 | Application 확인 |
 | Backend → MySQL 연결 | 성공 / 실패 | Application 확인 |
+| Backend → AI Server 연결 | 성공 / 실패 | AI API 호출 확인 |
+| AI Server → Redis 연결 | 성공 / 실패 | Application 확인 |
+| AI Server → PostgreSQL + pgvector 연결 | 성공 / 실패 | Vector 검색 확인 |
 | Environment Variable 주입 | 성공 / 실패 | Container 실행 환경 확인 |
 | Container Restart | 성공 / 실패 | Restart Policy 확인 |
 | Log Rotation | 성공 / 실패 | Docker 설정 확인 |
 | Backend 단독 교체 | 성공 / 실패 | Backend Service만 교체 |
+| AI Server 단독 교체 | 성공 / 실패 | AI Server Service만 교체 |
 | Rollback | 성공 / 실패 | 이전 Commit SHA 사용 |
 | Nginx → Backend 요청 | 성공 / 실패 | `/api` 요청 확인 |
+| Backend → AI Server 요청 | 성공 / 실패 | AI 기능 호출 확인 |
+
+---
 
 ### 주요 검증 명령어
 
@@ -456,11 +563,17 @@ docker compose ps
 # Backend Log 확인
 docker compose logs backend
 
+# AI Server Log 확인
+docker compose logs ai-server
+
 # Redis Log 확인
 docker compose logs redis
 
 # Backend Health 확인
 curl http://localhost:8080/actuator/health
+
+# AI Server Health 확인
+curl http://localhost:8000/health
 
 # Redis Health 확인
 docker exec needu-redis redis-cli ping
@@ -475,7 +588,17 @@ docker compose pull backend
 docker compose up -d --no-deps backend
 ```
 
-이를 통해 Redis, Nginx, MySQL을 재시작하지 않고 Backend Image만 변경할 수 있다.
+이를 통해 Redis, AI Server, Nginx, MySQL, PostgreSQL을 재시작하지 않고 Backend Image만 변경할 수 있다.
+
+### AI Server 단독 교체
+
+AI Server Image Tag만 변경한 후 AI Server Service만 교체한다.
+
+```
+docker compose pull ai-server
+docker compose up -d --no-deps ai-server
+```
+이를 통해 Backend, Redis, Nginx, MySQL, PostgreSQL을 재시작하지 않고 AI Server Image만 변경할 수 있다.
 
 ### Rollback
 
@@ -515,7 +638,24 @@ docker run --rm <BACKEND_IMAGE> which curl
 
 ---
 
-### 문제 2. Backend가 Redis가 준비되기 전에 실행될 가능성
+### 문제 2. AI Server Health Check 명령이 Runtime Image에서 실행 가능한지 확인 필요
+
+#### 원인
+
+AI Server는 FastAPI Application의 /health Endpoint를 사용하지만, Container 내부에서 해당 Endpoint를 호출하기 위한 Python 실행 환경이 필요하다.
+
+#### 해결
+
+M1 AI Server Runtime Image에서 Python을 사용할 수 있는지 확인한다.
+
+docker run --rm <AI_SERVER_IMAGE> python --version
+
+Python 기반 Health Check가 실행되지 않는 Runtime Image라면 실제 Runtime Image에서 사용 가능한 방식으로 Health Check를 변경한다.
+
+
+---
+
+### 문제 3. Backend가 Redis가 준비되기 전에 실행될 가능성
 
 #### 원인
 
@@ -535,7 +675,7 @@ Compose는 `service_healthy` dependency의 Health Check가 통과한 뒤 depende
 
 ---
 
-### 문제 3. Container Log가 EC2 Disk를 계속 사용할 가능성
+### 문제 4. Container Log가 EC2 Disk를 계속 사용할 가능성
 
 #### 원인
 
@@ -565,6 +705,8 @@ logging:
 - Production Secret을 EC2 `.env`에서 관리한다.
 - Redis Persistence를 사용하지 않으므로 Redis Container 재생성 시 Redis에 저장된 임시 상태가 유지되지 않는다.
 - MySQL은 Host Process로 실행하므로 DB 자체의 고가용성 구조는 구성하지 않는다.
+- AI Server는 V1에서 외부 LLM 및 Embedding API에 의존하므로 외부 AI API 장애의 영향을 받을 수 있다.
+- AI Server와 PostgreSQL + pgvector가 동일 EC2 자원을 사용하므로 AI 요청량이 증가할 경우 Backend 및 Database와 CPU/Memory 자원을 공유하게 된다.
 
 ### 다음 단계
 
@@ -572,7 +714,7 @@ logging:
 - M3에서 Commit SHA를 기준으로 Backend Image를 EC2에 배포하는 과정을 자동화한다.
 - M4에서 V1 AWS Infrastructure를 IaC로 구성한다.
 - 이후 V2에서 증가한 Traffic과 Event성 Peak Traffic에 대응하기 위해 Backend Scale-Out 구조를 검토한다.
-
+- AI Server의 요청량과 모델 운영 요구사항이 증가하면 별도 AI 실행 환경 및 GPU 기반 Model Serving 구조를 검토한다.
 ---
 
 ## 8. 완료 기준
@@ -590,6 +732,8 @@ logging:
 - [ ] Backend 단독 교체 확인
 - [ ] 이전 Image로 Rollback 확인
 - [ ] Nginx → Backend 요청 확인
+- [ ] AI Server → Redis 연결 확인
+- [ ] AI Server → PostgreSQL + pgvector 연결 확인
 - [ ] 관련 문서 업데이트
 
 ### 최종 결과
