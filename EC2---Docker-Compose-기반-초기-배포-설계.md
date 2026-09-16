@@ -614,43 +614,56 @@ EC2
 
 따라서 “단일 EC2가 이상적인 구조”라서 선택한 것이 아니라, **현재 Traffic에서 가장 단순한 구조로 시작하고 그 한계를 명시적으로 감수하는 선택**이다.
 
+
+
 ### 7.2 왜 t3.medium으로 시작하는가
 
 초기 Instance는 `t3.medium`을 사용한다.
 
-| 항목 | 값 |
-| --- | --- |
-| vCPU | 2 |
-| RAM | 4 GiB |
+V1에서는 모든 주요 구성요소를 하나의 EC2에서 실행하므로 Instance Type을 결정할 때 단순 Traffic뿐 아니라 **Memory 여유와 월 비용을 함께 고려**한다.
 
-Frontend 정적 파일 자체는 큰 Resource를 요구하지 않지만, 같은 EC2에서 다음 Process가 함께 실행된다.
+AWS Pricing Calculator에서 서울 리전 기준으로 비교한 월 예상 비용은 다음과 같다.
+<img width="2048" height="373" alt="image" src="https://github.com/user-attachments/assets/817e79ff-48db-4b97-91c6-f0c613d39a6c" />
 
-- Spring Boot
-- FastAPI
+
+| Instance Type | vCPU | RAM | 월 예상 비용 | V1 판단 |
+| --- | ---: | ---: | ---: | --- |
+| `t3.small` | 2 | 2 GiB | **21.72 USD** | 비용은 낮지만 Backend + AI Server + Redis + MySQL + PostgreSQL을 함께 운영하기에는 Memory 여유가 부족할 가능성이 높음 |
+| `t3.medium` | 2 | 4 GiB | **40.70 USD** | **V1 초기 Instance로 채택** |
+| `t3.large` | 2 | 8 GiB | **78.66 USD** | Memory 여유는 크지만 V1 초기 규모에서 바로 사용하기에는 비용이 증가함 |
+
+> 비용은 AWS Pricing Calculator에서 **아시아 태평양(서울) 리전**을 기준으로 계산한 값이며, 실제 청구 금액은 사용 시간과 추가 Resource에 따라 달라질 수 있다.
+
+`t3.small`은 월 비용이 가장 낮지만 2 GiB RAM 안에서 다음 Process를 함께 운영해야 한다.
+
+- Spring Boot Backend
+- FastAPI AI Server
 - Redis
 - MySQL
 - PostgreSQL + pgvector
 - Nginx
 - Docker / OS
 
-따라서 1 GiB 수준의 매우 작은 Instance는 Memory 여유가 부족할 가능성이 높다.
+따라서 2 GiB에서는 Application과 Database가 동시에 Memory를 사용하면서 여유가 부족할 가능성이 높다.
 
-반대로 시작부터 더 큰 Instance를 사용하면 실제 사용량을 확인하지 않은 상태에서 비용을 선제적으로 증가시키게 된다.
+반대로 `t3.large`는 8 GiB RAM을 제공하여 여유는 충분하지만, 월 예상 비용이 `78.66 USD`로 `t3.medium`의 약 2배 수준이다.
 
-그래서 `t3.medium`을 **V1의 초기 Resource Budget을 측정하기 위한 출발점**으로 정한다.
+V1은 아직 실제 운영 Resource 사용량이 없는 단계이므로 처음부터 `t3.large`를 사용하는 것보다 **4 GiB를 제공하는 `t3.medium`으로 시작하고 실제 사용량을 측정하는 방식**을 선택한다.
 
-`t3.medium`이 충분하다고 보장하는 것은 아니다.
+따라서 V1의 초기 Instance는 다음과 같이 확정한다.
 
-다음 값을 운영 및 부하 테스트에서 확인한다.
+```text
+Instance Type
+→ t3.medium
 
-- CPU
-- Memory
-- Disk I/O
-- MySQL Query Latency
-- PostgreSQL + pgvector Search Latency
-- AI Server Latency
+vCPU
+→ 2
 
-자원이 부족하면 실제 병목을 확인한 뒤 `t3.large` 등으로 Scale-Up한다.
+RAM
+→ 4 GiB
+
+월 예상 비용
+→ 40.70 USD
 
 ### 7.3 초기 Resource Budget
 
