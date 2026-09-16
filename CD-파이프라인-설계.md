@@ -97,19 +97,12 @@ Application 배포
 
 ### Backend와 AI Server 배포 책임
 
-Backend와 AI Server는 각각 독립적인 Docker Image로 관리한다.
+Backend와 AI Server는 각각 독립적인 Docker Image로 관리하며, 각 Repository의 Git Commit SHA를 Image Tag로 사용한다.
 
 ```text
-Backend
-→ needu-backend:<Backend Commit SHA>
+Backend   → needu-backend:<Backend Commit SHA>
+AI Server → needu-ai:<AI Commit SHA>
 ```
-
-```text
-AI Server
-→ needu-ai:<AI Commit SHA>
-```
-
-각 Repository의 버전은 서로 독립적으로 추적한다.
 
 <a id="trigger"></a>
 ## 3. CD 방식 및 Trigger 정책
@@ -196,8 +189,10 @@ AI CD
 
 - 해당 Commit의 `main` CI 성공
 - `needu-ai:<SHA>` Image가 ECR에 존재
-- Redis / pgvector Integration Test 성공
+- Docker Build Check 성공
 - 배포할 Commit SHA 확인
+
+Redis / PostgreSQL + pgvector Integration Test는 현재 필수 배포 조건에 포함하지 않는다. 관련 Adapter와 Test가 구현되어 CI `release-check`에 추가되면 이후 배포 조건에도 반영한다.
 
 공통적으로 계획된 배포 시간인지 확인한 뒤 Production CD를 실행한다.
 
@@ -540,21 +535,23 @@ PostgreSQL + pgvector 역시 AI Application Image와 수명주기를 분리한�
 
 ### 6.3 AI Health Check
 
-FastAPI Server에는 운영 Health Endpoint를 제공한다.
+AI Server 배포 후에는 FastAPI Health Endpoint로 Application이 요청을 받을 수 있는 상태인지 확인한다.
 
-개념적으로:
+예:
 
 ```text
 GET /health
 ```
 
-Health Check에서는 최소한 다음을 확인한다.
+초기 배포 성공 기준:
 
-- FastAPI Process 실행
-- HTTP 200 응답
-- Application 자체가 Request를 받을 수 있는 상태
+- AI Container가 실행 중일 것
+- Health Endpoint가 HTTP 200을 반환할 것
+- FastAPI Application이 요청을 받을 수 있을 것
 
-PostgreSQL, Redis 등 Dependency 상태를 Health Endpoint에 얼마나 포함할지는 AI 구현과 운영 정책에 맞춰 확정한다.
+`/health` Endpoint가 현재 AI Repository에 구현되어 있는지는 배포 전 확인한다. 아직 없다면 CD 적용 전에 간단한 Health Endpoint를 추가한다.
+
+Redis, PostgreSQL + pgvector 등 Dependency 상태를 Health Endpoint에 포함할지는 실제 운영 필요에 따라 확장한다.
 
 ### 6.4 AI workflow_dispatch 예시
 
@@ -772,7 +769,6 @@ Amazon ECR
 └─ needu-ai
 ```
 
-Backend와 AI Server는 각각 독립적으로 배포되므로 Repository도 분리한다.
 
 ### 8.3 ECR Push 정책
 
@@ -1266,29 +1262,29 @@ Smoke Test
 | 구분 | CI | CD |
 | --- | --- | --- |
 | 목적 | 배포 가능한 Artifact 검증 / 생성 | Artifact를 Production에 반영 |
-| Trigger | PR / main Push | `workflow_dispatch` |
-| Frontend | `dist/` 생성 + E2E | Nginx 정적 파일 반영 |
-| Backend | Test + Docker Image + ECR Push | EC2 Backend Service 교체 |
-| AI Server | Test + Docker Image + ECR Push | EC2 AI Service 교체 |
+| Trigger | PR / `main` Push | `workflow_dispatch` |
+| Frontend | Build / E2E → `dist/` Artifact | Nginx 정적 파일 반영 |
+| Backend | Test / Docker Build → ECR Push | Image Pull → Backend Recreate → Health Check |
+| AI Server | Unit Test / Ruff / Docker Build → ECR Push | Image Pull → AI Recreate → Health Check |
 | 실패 | Merge 차단 / Artifact 생성 중단 | Rollback / 기존 버전 유지 |
 | EC2 접근 | 없음 | SSM |
 
 ### CI가 보장하는 것
 
-- Source Build 가능
-- Unit / Integration Test
-- Docker Image Build
-- Frontend E2E
-- Backend Artifact 생성
-- AI Artifact 생성
+- Frontend Build / E2E와 `dist/` Artifact 생성
+- Backend Test / Docker Build와 ECR Image 생성
+- AI Unit Test / Ruff / Docker Build와 ECR Image 생성
+- 배포할 Artifact가 Git Commit SHA로 추적 가능한 상태
+
+Redis / PostgreSQL + pgvector Integration Test는 현재 AI CI 필수 범위가 아니며, 관련 Adapter와 Test 구현 후 추가한다.
 
 ### CD가 보장하는 것
 
-- 지정 Artifact 존재 확인
+- 지정한 Artifact 존재 확인
 - Production 반영
-- Service 단위 Recreate
+- Backend / AI Service 단위 Recreate
 - Health Check
-- 배포 실패 시 이전 버전 복구
+- 배포 실패 시 직전 정상 버전 복구
 
 ### V1 한계
 
@@ -1373,6 +1369,7 @@ AI Server
 - Git Commit SHA로 배포 버전을 추적한다.
 - Application 배포 시 Redis와 Database를 함께 재시작하지 않는다.
 - Backend와 AI Server는 Recreate 배포를 사용한다.
+- AI Server는 현재 `main` CI 성공 + Docker Build Check + ECR Image 존재를 배포 조건으로 사용한다.
 - 배포 성공은 단순 Container 실행이 아니라 Health Check로 판단한다.
 - 실패 시 직전 정상 Artifact로 복구한다.
 - 여러 Component가 함께 변경되면 AI → Backend → Frontend 순으로 배포하되 API 하위 호환성을 유지한다.
