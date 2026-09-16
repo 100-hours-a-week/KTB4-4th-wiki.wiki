@@ -1405,7 +1405,6 @@ AI Server
 - `dev`와 `main`의 역할을 세 Repository에서 동일하게 유지한다.
 - Backend는 AI Server 내부 구현이 아니라 AI API Contract를 검증한다.
 - PostgreSQL + pgvector는 AI Server의 Integration Test 대상이다.
-- AI CI Runtime은 Python `3.12.11`을 사용한다.
 - AI Dependency는 Repository의 선언 범위와 Lockfile을 기준으로 동일하게 재현한다.
 - 외부 LLM / Embedding API는 일반 CI에서 Mock 중심으로 검증한다.
 - Backend와 AI Server는 `main` 성공 후에만 ECR에 Image를 저장한다.
