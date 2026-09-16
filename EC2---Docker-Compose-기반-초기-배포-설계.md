@@ -11,15 +11,16 @@
 
 ## 2. V1 인프라 구성
 - [출발점](#infra-start)
-- [아키텍처 최종](#final-architecture)
+- [V1 아키텍처 최종](#final-architecture)
 - [한 장 요약](#summary)
 - [EC2 및 단일 서버 선택](#ec2)
+- [Nginx 및 네트워크 진입점](#nginx)
 - [AI Server](#ai-server)
 - [Redis](#redis)
 - [PostgreSQL + pgvector](#pgvector)
-- [보안 그룹](#security-group)
 - [컨테이너 구성](#containers)
-- [Resource Budget](#resource-budget)
+- [보안 그룹](#security-group)
+- [데이터 및 Resource 관리](#resource)
 - [V1에서 적용하지 않는 구성](#not-used)
 - [현재 구조의 한계 및 V2 확장 기준](#v2)
 
