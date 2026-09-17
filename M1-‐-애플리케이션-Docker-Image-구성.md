@@ -334,8 +334,8 @@ V1에서는 다음 Naming을 공통 기준으로 사용한다.
 ```
 SPRING_PROFILES_ACTIVE=prod
 
-DB_NAME=needu
-DB_USERNAME=needu
+DB_NAME=
+DB_USERNAME=
 DB_PASSWORD=
 
 REDIS_HOST=localhost
