@@ -2226,8 +2226,8 @@ V1 기본 환경변수는 다음과 같이 관리한다.
 ```
 SPRING_PROFILES_ACTIVE=prod
 
-DB_NAME=needu
-DB_USERNAME=needu
+DB_NAME=
+DB_USERNAME=
 DB_PASSWORD=
 
 REDIS_HOST=localhost
