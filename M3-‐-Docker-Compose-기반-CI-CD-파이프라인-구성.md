@@ -36,7 +36,6 @@ Nginx
 └─ /api   → Backend :8080
                 │
                 ├─ MySQL
-                ├─ Redis
                 │
                 ▼
           AI Server (FastAPI)
@@ -46,24 +45,6 @@ Nginx
                 └─ Embedding API
 ```
 
-Redis는 AI Server 전용 Resource가 아니라 **Backend와 AI Server가 함께 사용하는 V1 공용 In-Memory Store**이다.
-
-```
-Redis
-├─ Backend
-│  ├─ OAuth State
-│  ├─ Cache
-│  ├─ 중복 요청 방지
-│  ├─ Idempotency
-│  └─ Rate Limit
-│
-└─ AI Server
-   ├─ AI 대화 상태
-   ├─ 취향 분석 중간 상태
-   └─ AI 관련 Cache
-```
-
-실제 Redis Container는 하나이며 Backend와 AI Server가 Key Namespace를 분리하여 사용한다.
 
 EC2 내부 구조:
 
@@ -390,30 +371,13 @@ Backend
 ├─ 사용자 / 친구
 ├─ 일반 Service Business Logic
 ├─ MySQL
-├─ Redis
-│  ├─ OAuth State
-│  ├─ Cache
-│  ├─ 중복 요청 / Idempotency
-│  └─ Rate Limit
 └─ AI Server API 호출
 ```
-
-Backend는 V1에서 Redis를 사용하므로, `dev → main` CI에서는 MySQL과 Redis를 함께 실행하여 Integration Test를 수행한다.
 
 Backend Release CI에서는 다음 항목을 검증한다.
 
 - MySQL 연결 및 주요 Repository 동작
-- Redis 연결 및 Redis Repository 동작
-- Redis TTL 적용 여부
-- 중복 요청 / Idempotency 처리
-- 필요한 경우 Rate Limit 동작
 - Backend ↔ AI Server Request / Response Contract
-
-메시지 중복 처리는 Redis만 신뢰하지 않고 DB의 Unique Constraint도 함께 검증한다.
-
-```sql
-UNIQUE(conversation_id, client_message_id)
-```
 
 Backend의 AI 연동 검증에서는 AI Server 내부 Logic을 다시 테스트하지 않고, Backend가 AI Server와 주고받는 Request / Response Contract를 중심으로 확인한다.
 
@@ -446,7 +410,7 @@ Merge 가능
 ```
 기본 검증
 ↓
-MySQL + Redis Integration Test
+MySQL Integration Test
 ↓
 AI API Contract / Mock Test
 ↓
@@ -454,32 +418,6 @@ Docker Build Check
 ↓
 main Merge 가능
 ```
-
-Backend는 V1에서 Redis를 사용하므로 `dev → main` Release Candidate CI에서는 **MySQL과 Redis를 함께 실행하여 Integration Test**한다.
-
-Redis Integration Test에서는 최소한 다음 영역을 검증한다.
-
-```
-Redis Repository 연결
-↓
-Key Prefix / Namespace
-↓
-값 저장 및 조회
-↓
-TTL 적용
-↓
-중복 요청 / Idempotency 동작
-↓
-필요 시 Rate Limit 동작
-```
-
-메시지 중복 방지는 Redis 동작만 확인하지 않고 MySQL의:
-
-```sql
-UNIQUE(conversation_id, client_message_id)
-```
-
-제약도 함께 검증한다.
 
 AI 기능 연동은 **Backend ↔ AI Server Request / Response Contract**를 검증한다.
 
@@ -557,16 +495,6 @@ jobs:
           - 3306:3306
         options: >-
           --health-cmd="mysqladmin ping -h localhost -uroot -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
@@ -1056,44 +984,19 @@ Build
 
 ### 8.3 Redis가 CI/CD에 미치는 영향
 
-Redis 자체는 Backend나 AI Server의 Application Artifact와 함께 매번 새로 배포하는 대상이 아니다.
+Redis 자체는 AI Server의 Application Artifact와 함께 매번 새로 배포하는 대상이 아니다.
 
-```
-Backend 배포
-→ Backend Container만 교체
-→ Redis 유지
-
+```text
 AI 배포
 → AI Container만 교체
 → Redis 유지
 ```
 
-다만 Backend와 AI Server 모두 Redis를 사용하므로 **CI에서는 각 Application이 실제 Redis와 정상적으로 통신하는지 검증할 수 있어야 한다.**
+AI Server의 Redis Adapter / Integration Test가 실제 구현된 이후 Release CI에 Redis Service Test를 추가한다.
 
-Backend Release CI:
+V1 Production Redis는 AI 대화 상태, 취향 분석 중간 상태 및 AI 관련 Cache를 저장하는 용도로 사용하며 Redis Container 자체의 재시작은 일반 Application 배포와 분리한다.
 
-```
-GitHub Actions Runner
-├─ Spring Boot Test
-├─ MySQL Service
-└─ Redis Service
-```
-
-AI Server는 Redis Adapter / Integration Test가 실제 구현된 이후 Release CI에 Redis Service Test를 추가한다.
-
-V1 Production Redis는 임시 상태와 Cache를 저장하는 용도이며 Redis Container 자체의 재시작은 일반 Application 배포와 분리한다.
-
-Redis 장애가 발생했을 때 영향 범위는 다음과 같다.
-
-```
-Backend
-→ OAuth State / Cache / Idempotency / Rate Limit 영향
-
-AI Server
-→ AI 대화 상태 / 중간 상태 / Cache 영향
-```
-
-따라서 Backend 또는 AI Server의 배포 Health Check뿐 아니라 운영 Monitoring에서도 Redis 연결 상태를 확인할 수 있도록 구성한다.
+운영 Monitoring에서도 AI Server의 Redis 연결 상태를 확인할 수 있도록 구성한다.
 
 <a id="9-artifact-및-version-관리"></a>
 
@@ -1596,19 +1499,12 @@ DB_NAME=
 DB_USERNAME=
 DB_PASSWORD=
 
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
 
 AI_SERVER_URL=http://localhost:<AI_PORT>
 JWT_SECRET=
 ```
-
-Redis TTL은 코드에 숫자를 직접 작성하지 않고 Backend 설정값으로 관리한다.
-
-정확한 Property 이름과 TTL 시간은 Backend 구현에서 확정하되, Production 환경에서는 `backend.env` 또는 Spring Configuration을 통해 주입한다.
 
 AI Server 예:
 
@@ -1626,7 +1522,6 @@ LLM_API_KEY=
 EMBEDDING_API_KEY=
 ```
 
-Backend와 AI Server는 동일 Redis Instance에 연결하되 Key Namespace를 분리한다.
 
 ```
 Backend
@@ -1802,8 +1697,7 @@ feature → dev
 
 dev → main
 → 위 검사
-→ MySQL + Redis Integration
-→ Redis TTL / Idempotency 검증
+→ MySQL Integration
 → AI API Contract / Mock
 → Docker Build Check
 
