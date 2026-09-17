@@ -79,7 +79,6 @@ Nginx
 
 Backend
   ├─ MySQL :3306
-  ├─ Redis :6379
   └─ AI Server :8000
 
 AI Server
@@ -124,7 +123,6 @@ V1에서는 모든 Application과 Database가 하나의 EC2에 존재한다.
 ```
 Backend
 → localhost:3306  MySQL
-→ localhost:6379  Redis
 → localhost:8000  AI Server
 
 AI Server
@@ -369,7 +367,7 @@ Frontend에서 사용하는 환경변수 중 Client Bundle에 포함되는 값�
 | AI Server | `/health` | FastAPI Health 확인 |
 | Redis | `redis-cli ping` | Redis 응답 확인 |
 
-Backend와 AI Server는 Redis Health Check가 성공한 이후 시작한다.
+AI Server는 Redis Health Check가 성공한 이후 시작한다.
 
 ```yaml
 depends_on:
@@ -581,7 +579,6 @@ Frontend
 
 Backend
 → MySQL
-→ Redis
 → AI Server
 
 AI Server
@@ -696,7 +693,6 @@ V1에서 확정한 AWS Infrastructure를 IaC로 관리한다.
 - [ ]  AI Server Health Check 확인
 - [ ]  Redis Health Check 확인
 - [ ]  Backend → MySQL 연결 확인
-- [ ]  Backend → Redis 연결 확인
 - [ ]  Backend → AI Server 연결 확인
 - [ ]  AI Server → PostgreSQL 연결 확인
 - [ ]  AI Server → Redis 연결 확인
