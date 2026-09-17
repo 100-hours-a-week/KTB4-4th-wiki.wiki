@@ -752,9 +752,9 @@ V1에서 확정한 AWS Infrastructure를 IaC로 관리한다.
 
 ## 참고 자료
 
-- Docker Compose Specification
-- Docker Compose Services
-- Docker Compose Startup Order
-- Docker Compose Health Check
-- Docker JSON File Logging Driver
-- Next.js Standalone Output
+- [Docker Compose Specification](https://docs.docker.com/reference/compose-file/?utm_source=chatgpt.com)
+- [Docker Compose Services](https://docs.docker.com/reference/compose-file/services/?utm_source=chatgpt.com)
+- [Docker Compose Startup Order](https://docs.docker.com/compose/how-tos/startup-order/?utm_source=chatgpt.com)
+- [Docker Compose Health Check](https://docs.docker.com/reference/compose-file/services/?utm_source=chatgpt.com)
+- [Docker JSON File Logging Driver](https://docs.docker.com/engine/logging/drivers/json-file/?utm_source=chatgpt.com)
+- [Next.js Standalone Output](https://nextjs.org/docs/15/app/api-reference/config/next-config-js/output?utm_source=chatgpt.com)
