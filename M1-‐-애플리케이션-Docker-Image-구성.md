@@ -279,8 +279,6 @@ V1에서는 **Backend Application과 Backend가 직접 사용하는 필수 Depen
 
 현재 V1 Backend의 직접 Database Dependency는 MySQL이므로 MySQL 연결 상태를 Health Check에 포함한다.
 
-Redis는 Backend에서도 OAuth State, Cache, Idempotency, Rate Limit 등에 사용한다. Backend Health Check에 Redis Dependency 상태를 어느 수준까지 포함할지는 M2 / 실제 Backend Health 정책에서 확정한다.
-
 #### V1 기준
 
 - Actuator 사용
@@ -289,7 +287,6 @@ Redis는 Backend에서도 OAuth State, Cache, Idempotency, Rate Limit 등에 사
 - Health Endpoint 인증 없이 호출 가능
 - Backend Application 상태 확인
 - MySQL 연결 상태 포함
-- Redis는 Backend가 사용하는 Dependency이며 Health 포함 범위는 M2 / Backend 구현에서 확정
 
 ### 1.5 운영 Profile
 
@@ -338,9 +335,6 @@ DB_NAME=
 DB_USERNAME=
 DB_PASSWORD=
 
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
 
@@ -368,7 +362,7 @@ AI Server
 <http://localhost>:<AI_PORT>
 ```
 
-Backend는 PostgreSQL + pgvector를 직접 사용하지 않는다. Redis는 Backend의 OAuth State, Cache, Idempotency, Rate Limit 등에 사용한다.
+Backend는 PostgreSQL + pgvector를 직접 사용하지 않는다.
 
 AI 대화·취향 분석·Embedding·Vector Search 관련 요청은 AI Server API를 통해 처리한다.
 
@@ -1607,7 +1601,6 @@ Backend와 AI Server는 Repository가 다르므로 각각 독립적인 SHA를 �
 | Image | `needu-backend` | `needu-ai` |
 | Health | `/actuator/health` | `/health` |
 | MySQL | 직접 접근 | 직접 접근하지 않음 |
-| Redis | OAuth State / Cache / Idempotency / Rate Limit | AI State / Cache |
 | PostgreSQL + pgvector | 직접 접근하지 않음 | 직접 접근 |
 | LLM / Embedding API | 직접 호출하지 않음 | 직접 호출 |
 
@@ -2229,9 +2222,6 @@ SPRING_PROFILES_ACTIVE=prod
 DB_NAME=
 DB_USERNAME=
 DB_PASSWORD=
-
-REDIS_HOST=localhost
-REDIS_PORT=6379
 
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
