@@ -4,21 +4,21 @@
 - [1. 개발 환경 및 프로젝트 사전 점검](#1-개발-환경-및-프로젝트-사전-점검)
 - [2. Backend Dockerfile 작성](#2-backend-dockerfile-작성)
 - [3. AI Server Dockerfile 작성](#3-ai-server-dockerfile-작성)
-- [4. Runtime 환경변수 외부화](#4-runtime-환경변수-외부화)
-- [5. Backend Local Docker Build 검증](#5-backend-local-docker-build-검증)
-- [6. Backend Local Container 실행 검증](#6-backend-local-container-실행-검증)
-- [7. Backend Image 구성 확인](#7-backend-image-구성-확인)
-- [8. Backend Git Commit SHA Tag 규칙](#8-backend-git-commit-sha-tag-규칙)
-- [9. Backend Image Contract](#9-backend-image-contract)
-- [10. M1 최종 완료 조건](#10-m1-최종-완료-조건)
-- [11. M1 최종 산출물](#11-m1-최종-산출물)
+- [4. Frontend Dockerfile 작성](#4-frontend-dockerfile-작성)
+- [5. Runtime 환경변수 외부화](#5-runtime-환경변수-외부화)
+- [6. Backend Local Docker Build 검증](#6-backend-local-docker-build-검증)
+- [7. Backend Local Container 실행 검증](#7-backend-local-container-실행-검증)
+- [8. Backend Image 구성 확인](#8-backend-image-구성-확인)
+- [9. Backend Git Commit SHA Tag 규칙](#9-backend-git-commit-sha-tag-규칙)
+- [10. Backend Image Contract](#10-backend-image-contract)
 
 <a id="목표"></a>
+
 ## 목표
 
-Need U Backend Spring Boot Application과 AI Server FastAPI Application을 **동일한 환경에서 Build하고 실행할 수 있는 Docker Image로 구성**한다.
+Need U Frontend Next.js Application, Backend Spring Boot Application, AI Server FastAPI Application을 **동일한 방식으로 Build하고 실행할 수 있는 Docker Image로 구성**한다.
 
-M1의 최종 목표는 단순히 Dockerfile을 작성하는 것이 아니라, 이후 Docker Compose와 CI/CD에서 그대로 사용할 수 있는 **배포 가능한 Backend / AI Server Image와 실행 규격을 확정하는 것**이다.
+M1의 최종 목표는 단순히 Dockerfile을 작성하는 것이 아니라, 이후 Docker Compose와 CI/CD에서 그대로 사용할 수 있는 **배포 가능한 Frontend / Backend / AI Server Image와 실행 규격을 확정하는 것**이다.
 
 ```
 Spring Boot Source
@@ -36,7 +36,7 @@ Spring Boot :8080
 
 AI Server는 별도의 Image로 관리한다.
 
-```text
+```
 FastAPI Source
 ↓
 Docker Build
@@ -50,9 +50,30 @@ FastAPI :<AI_PORT>
 /health 정상 응답
 ```
 
+Frontend도 별도의 Image로 관리한다.
+
+```
+Next.js Source
+↓
+next build
+↓
+standalone Runtime 생성
+↓
+Docker Build
+↓
+needu-frontend:<tag>
+↓
+Container 실행
+↓
+Next.js Server :3000
+↓
+Nginx Reverse Proxy
+```
+
 ---
 
 <a id="1-개발-환경-및-프로젝트-사전-점검"></a>
+
 ## 1. 개발 환경 및 프로젝트 사전 점검
 
 Backend 개발이 아직 본격적으로 시작되지 않았으므로, Docker Image와 이후 Compose / CI/CD 구성을 진행하기 위해 필요한 실행 규격은 **Cloud에서 V1 공통 기준값을 먼저 정의한다.**
@@ -81,7 +102,7 @@ Backend는 개발 과정에서 아래 기준에 맞춰 구성하고, 실제 구�
 
 V1에서는 Backend와 AI Server를 별도의 Application으로 운영한다.
 
-```text
+```
 Frontend
 ↓
 Backend (Spring Boot)
@@ -110,6 +131,51 @@ AI Server는 다음 역할을 담당한다.
 
 Backend는 AI 기능이 필요한 경우 `AI_SERVER_URL`을 통해 FastAPI AI Server를 호출한다.
 
+### 1.1.2 V1 Frontend 실행 기준
+
+Frontend는 Next.js App Router 기반이다.
+
+| 항목 | V1 기준 |
+| --- | --- |
+| Framework | Next.js `16.3.5` |
+| Router | App Router |
+| React | `19.2.8` |
+| TypeScript | `5.x` |
+| Node.js | `24.10.0` 이상 |
+| Package Manager | npm |
+| Lock File | `package-lock.json` |
+| Production Build | `next build` |
+| Rendering | CSR + Server Component + 향후 SSR / 요청 기반 Server 기능 |
+| Static Export | 사용하지 않음 |
+| Docker Runtime | `output: "standalone"` |
+| Application Port | `3000` |
+| Image Name | `needu-frontend` |
+| Production Tag | Git Commit SHA |
+| Runtime User | non-root `nextjs` |
+
+Frontend는 Production에서 Next.js Server가 실행되어야 한다.
+
+```
+User
+↓
+Nginx :443
+↓
+Next.js Server :3000
+```
+
+Nginx는 `/` 요청을 `localhost:3000`으로 Reverse Proxy한다.
+
+V1에서는 Frontend도 Backend / AI Server와 동일하게 Docker Image로 관리한다.
+
+```
+Docker Compose
+├─ frontend
+├─ backend
+├─ ai
+└─ redis
+```
+
+Frontend Docker Image는 Next.js의 `output: "standalone"`을 사용하여 Production 실행에 필요한 파일만 Runtime Stage로 전달한다.
 
 ### 1.2 Java / Gradle 기준
 
@@ -169,8 +235,6 @@ Nginx
 CD Health Check
 ```
 
-Spring Boot에서도 다른 값으로 Override하지 않고 `8080`을 기준으로 구성한다.
-
 Nginx에서는 Backend 요청을 다음 주소로 전달한다.
 
 ```
@@ -215,7 +279,7 @@ V1에서는 **Backend Application과 Backend가 직접 사용하는 필수 Depen
 
 현재 V1 Backend의 직접 Database Dependency는 MySQL이므로 MySQL 연결 상태를 Health Check에 포함한다.
 
-Redis는 AI Server의 AI State / Cache 용도로 사용하므로 Backend Health Check의 필수 Dependency로 포함하지 않는다.
+Redis는 Backend에서도 OAuth State, Cache, Idempotency, Rate Limit 등에 사용한다. Backend Health Check에 Redis Dependency 상태를 어느 수준까지 포함할지는 M2 / 실제 Backend Health 정책에서 확정한다.
 
 #### V1 기준
 
@@ -225,7 +289,7 @@ Redis는 AI Server의 AI State / Cache 용도로 사용하므로 Backend Health 
 - Health Endpoint 인증 없이 호출 가능
 - Backend Application 상태 확인
 - MySQL 연결 상태 포함
-- Redis 상태는 Backend Health Check의 필수 조건으로 사용하지 않음
+- Redis는 Backend가 사용하는 Dependency이며 Health 포함 범위는 M2 / Backend 구현에서 확정
 
 ### 1.5 운영 Profile
 
@@ -274,6 +338,9 @@ DB_NAME=needu
 DB_USERNAME=needu
 DB_PASSWORD=
 
+REDIS_HOST=localhost
+REDIS_PORT=6379
+
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
 
@@ -289,20 +356,19 @@ spring:
     url: jdbc:mysql://localhost:3306/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-
 ```
 
 현재 V1에서는 Backend Container가 Host Network를 사용하므로 MySQL과 AI Server에 EC2 내부 주소로 접근한다.
 
-```text
+```
 MySQL
 localhost:3306
 
 AI Server
-http://localhost:<AI_PORT>
+<http://localhost>:<AI_PORT>
 ```
 
-Backend는 PostgreSQL + pgvector와 Redis를 직접 사용하지 않는다.
+Backend는 PostgreSQL + pgvector를 직접 사용하지 않는다. Redis는 Backend의 OAuth State, Cache, Idempotency, Rate Limit 등에 사용한다.
 
 AI 대화·취향 분석·Embedding·Vector Search 관련 요청은 AI Server API를 통해 처리한다.
 
@@ -337,6 +403,7 @@ SSE Timeout
 따라서 Backend 개발이 시작되기 전에는 Cloud 작업에 필요한 공통 실행 규격을 먼저 확정하고, 애플리케이션 세부 구현값은 이후 필요한 시점에 연결한다.
 
 <a id="2-backend-dockerfile-작성"></a>
+
 ## 2. Backend Dockerfile 작성
 
 !image.png
@@ -602,7 +669,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew bootJar --no-daemon
 ```
 
-- `-mount=type=cache`를 사용하여 `/root/.gradle`의 Gradle Cache를 Docker Build 사이에서 재사용한다.
+- `mount=type=cache`를 사용하여 `/root/.gradle`의 Gradle Cache를 Docker Build 사이에서 재사용한다.
 
 이를 통해 Docker Image를 반복 Build할 때 Gradle Dependency를 매번 처음부터 다운로드하는 비용을 줄일 수 있다.
 
@@ -642,7 +709,7 @@ COPY --from=builder --chown=app:app \
     /app/build/libs/app.jar app.jar
 ```
 
-- `-chown=app:app`을 사용하여 JAR 파일의 소유자를 Application 사용자로 설정한다.
+- `chown=app:app`을 사용하여 JAR 파일의 소유자를 Application 사용자로 설정한다.
 
 이후:
 
@@ -712,7 +779,7 @@ Need U에서는 Health Check 주기, Timeout, Retry 횟수와 같은 값이 **Im
 
 따라서 Health Check 정책은 M2 Docker Compose와 CD에서 관리한다.
 
-```text
+```
 Dockerfile
 → Application 실행 규격
 
@@ -838,8 +905,8 @@ Need U Backend Dockerfile은 변경 빈도가 낮은 Build 관련 설정을 먼�
 
 Health Check와 JVM Resource Limit은 Docker Image 자체가 아닌 운영 환경에 따라 변경될 수 있는 값이므로 M2 Docker Compose에서 관리한다.
 
-
 <a id="3-ai-server-dockerfile-작성"></a>
+
 ## 3. AI Server Dockerfile 작성
 
 AI Server는 외부 LLM 모델 자체를 EC2에 배포하는 Server가 아니라, Need U의 AI Logic을 담당하는 **FastAPI Application**이다.
@@ -866,7 +933,7 @@ V1 AI Server 실행 기준은 다음과 같다.
 
 AI Repository는 최소 다음 구조를 가진다.
 
-```text
+```
 AI Repository
 ├─ Dockerfile
 ├─ .dockerignore
@@ -879,7 +946,7 @@ AI Repository
 
 V1에서 Backend와 AI Server의 책임을 분리한다.
 
-```text
+```
 Frontend
 ↓
 Backend (Spring Boot)
@@ -913,7 +980,7 @@ Docker는 앞선 Layer가 변경되지 않았다면 Cache를 재사용할 수 �
 
 따라서 AI Server는 다음 순서를 사용한다.
 
-```text
+```
 변경 빈도 낮음
 ↓
 Python Base Image
@@ -935,7 +1002,7 @@ Project 설치
 
 구체적으로는 다음 순서다.
 
-```dockerfile
+```docker
 COPY --from=ghcr.io/astral-sh/uv:0.8.4 /uv /uvx /bin/
 COPY pyproject.toml uv.lock ./
 RUN uv sync ...
@@ -947,7 +1014,7 @@ RUN uv sync ...
 
 예를 들어 AI Logic 파일만 변경된 경우:
 
-```text
+```
 Python Base Image        → Cache 재사용
 uv Binary                → Cache 재사용
 pyproject.toml / uv.lock → Cache 재사용
@@ -966,7 +1033,7 @@ Python Application은 Java처럼 JAR를 만드는 Build 과정은 없지만, Pro
 
 Build Stage에는 다음 항목이 필요하다.
 
-```text
+```
 Python
 uv
 pyproject.toml
@@ -977,7 +1044,7 @@ Application Source
 
 Runtime Stage에는 실제 실행에 필요한 구성만 남긴다.
 
-```text
+```
 Python Runtime
 Virtual Environment
 Application Source
@@ -986,7 +1053,7 @@ non-root app User
 
 구조는 다음과 같다.
 
-```text
+```
 Build Stage
 ├─ Python 3.12.11
 ├─ uv
@@ -1019,7 +1086,7 @@ Runtime Stage
 
 V1 AI Server Dockerfile은 다음과 같이 구성한다.
 
-```dockerfile
+```docker
 # syntax=docker/dockerfile:1
 
 # =========================================================
@@ -1083,7 +1150,7 @@ CMD ["uvicorn", "<MODULE_PATH>:app", "--host", "0.0.0.0", "--port", "<AI_PORT>"]
 
 예를 들어 실제 Entry Point가 `app.main:app`, Port가 `8000`으로 확정된다면:
 
-```dockerfile
+```docker
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
@@ -1094,19 +1161,19 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 Build Stage에서는 Python `3.12.11` Slim Image를 사용한다.
 
-```dockerfile
+```docker
 FROM python:3.12.11-slim AS builder
 ```
 
 작업 Directory는 `/app`으로 통일한다.
 
-```dockerfile
+```docker
 WORKDIR /app
 ```
 
 AI Repository는 `uv`를 Package Manager로 사용하므로 공식 uv Image에서 실행 Binary만 복사한다.
 
-```dockerfile
+```docker
 COPY --from=ghcr.io/astral-sh/uv:0.8.4 /uv /uvx /bin/
 ```
 
@@ -1114,32 +1181,32 @@ CI에서도 `uv 0.8.4`를 사용하므로 Docker Build에서도 동일 Version�
 
 Dependency 정의 파일을 먼저 복사한다.
 
-```dockerfile
+```docker
 COPY pyproject.toml uv.lock ./
 ```
 
 이후 Production Dependency를 설치한다.
 
-```dockerfile
+```docker
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 ```
 
 각 Option의 의미는 다음과 같다.
 
-- `--frozen`: `uv.lock`을 변경하지 않고 Lock File의 Version을 그대로 사용한다.
-- `--no-dev`: Test, Lint 등 개발용 Dependency를 Production 환경에 설치하지 않는다.
-- `--no-install-project`: Source Code를 복사하기 전에 Dependency만 먼저 설치한다.
+- `-frozen`: `uv.lock`을 변경하지 않고 Lock File의 Version을 그대로 사용한다.
+- `-no-dev`: Test, Lint 등 개발용 Dependency를 Production 환경에 설치하지 않는다.
+- `-no-install-project`: Source Code를 복사하기 전에 Dependency만 먼저 설치한다.
 
 그 다음 Application Source를 복사한다.
 
-```dockerfile
+```docker
 COPY . .
 ```
 
 마지막으로 Project 자체를 설치한다.
 
-```dockerfile
+```docker
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 ```
@@ -1150,13 +1217,13 @@ Dependency가 변경되지 않은 경우 Source Code만 다시 복사하고 Proj
 
 Runtime Stage에서는 Build Stage에서 구성한 Production 환경만 사용한다.
 
-```dockerfile
+```docker
 FROM python:3.12.11-slim AS runtime
 ```
 
 작업 Directory는 Build Stage와 동일하게 `/app`을 사용한다.
 
-```dockerfile
+```docker
 WORKDIR /app
 ```
 
@@ -1164,7 +1231,7 @@ Build Stage에서 생성된 `/app` Directory에는 Application Source, `.venv`, 
 
 이를 Runtime Stage로 복사한다.
 
-```dockerfile
+```docker
 COPY --from=builder --chown=app:app /app /app
 ```
 
@@ -1172,20 +1239,20 @@ COPY --from=builder --chown=app:app /app /app
 
 Backend Dockerfile과 동일하게 AI Server도 root가 아닌 Application 전용 사용자로 실행한다.
 
-```dockerfile
+```docker
 RUN groupadd --system app \
     && useradd --system --gid app app
 ```
 
 Build Stage에서 파일을 복사할 때 소유권을 `app:app`으로 설정한다.
 
-```dockerfile
+```docker
 COPY --from=builder --chown=app:app /app /app
 ```
 
 이후:
 
-```dockerfile
+```docker
 USER app
 ```
 
@@ -1195,7 +1262,7 @@ USER app
 
 V1 기준:
 
-```text
+```
 Backend Container → non-root app
 AI Server Container → non-root app
 Redis → 공식 Image 기본 실행 정책
@@ -1207,13 +1274,13 @@ Redis → 공식 Image 기본 실행 정책
 
 Runtime Stage에서 `.venv`의 실행 파일을 바로 사용할 수 있도록 PATH를 설정한다.
 
-```dockerfile
+```docker
 ENV PATH="/app/.venv/bin:$PATH"
 ```
 
 따라서 다음 명령은 실제로 `/app/.venv/bin/uvicorn`을 실행한다.
 
-```dockerfile
+```docker
 CMD ["uvicorn", ...]
 ```
 
@@ -1223,7 +1290,7 @@ Runtime Stage에 uv Binary 자체를 추가로 포함하지 않아도 된다.
 
 AI Server는 외부 사용자가 직접 접근하지 않는다.
 
-```text
+```
 사용자
 ↓
 Nginx
@@ -1235,7 +1302,7 @@ AI Server
 
 따라서 AI Server Port는 인터넷에 공개하지 않는다.
 
-```dockerfile
+```docker
 EXPOSE <AI_PORT>
 ```
 
@@ -1243,17 +1310,17 @@ EXPOSE <AI_PORT>
 
 V1에서 Host Network를 사용하면 Backend는 다음 형태로 AI Server에 접근한다.
 
-```text
+```
 Backend
 ↓
-http://localhost:<AI_PORT>
+<http://localhost>:<AI_PORT>
 ↓
 AI Server
 ```
 
 FastAPI Application 실행은 Uvicorn을 사용한다.
 
-```dockerfile
+```docker
 CMD ["uvicorn", "<MODULE_PATH>:app", "--host", "0.0.0.0", "--port", "<AI_PORT>"]
 ```
 
@@ -1261,19 +1328,19 @@ CMD ["uvicorn", "<MODULE_PATH>:app", "--host", "0.0.0.0", "--port", "<AI_PORT>"]
 
 AI Server의 정상 상태는 다음 Endpoint를 기준으로 확인한다.
 
-```text
+```
 GET /health
 ```
 
 정상 기준:
 
-```text
+```
 HTTP 200
 ```
 
 Backend와 동일하게 AI Server Dockerfile에도 `HEALTHCHECK`를 직접 작성하지 않는다.
 
-```text
+```
 Dockerfile → Application 실행 규격
 Docker Compose / CD → Health Endpoint 호출 및 성공 여부 판단
 ```
@@ -1288,7 +1355,7 @@ AI Server의 `/health`는 **FastAPI Application 자체가 요청을 처리할 �
 
 외부 LLM API나 Embedding API가 일시적으로 실패했다고 해서 AI Server Process 자체까지 항상 `unhealthy`로 판단하도록 강하게 결합하지 않는다.
 
-```text
+```
 AI Server Process 정상
 +
 외부 LLM API 일시 장애
@@ -1303,14 +1370,14 @@ Redis와 PostgreSQL + pgvector 역시 Application Health와 Dependency Health를
 
 AI Server Memory / CPU Limit 역시 Dockerfile에서 고정하지 않는다.
 
-```text
+```
 Dockerfile → AI Application 실행 방식
 Docker Compose → CPU / Memory Limit
 ```
 
 V1 초기 기준은 다음과 같다.
 
-```text
+```
 AI Server Memory Limit ≤ 512MB
 ```
 
@@ -1322,7 +1389,7 @@ AI Server Memory Limit ≤ 512MB
 
 AI Server Secret은 Docker Image에 포함하지 않는다.
 
-```text
+```
 LLM_API_KEY=
 EMBEDDING_API_KEY=
 AI_DB_NAME=
@@ -1332,14 +1399,14 @@ AI_DB_PASSWORD=
 
 Redis와 PostgreSQL + pgvector는 같은 EC2 Host에서 실행하므로 Host Network 기준으로 다음 주소를 사용한다.
 
-```text
+```
 Redis → localhost:6379
 PostgreSQL + pgvector → localhost:5432
 ```
 
 Production Secret은 EC2의 AI Server용 env file에서 관리한다.
 
-```text
+```
 EC2 AI env file
 ↓
 Docker Compose
@@ -1353,7 +1420,7 @@ FastAPI
 
 AI Repository에도 `.dockerignore`를 생성한다.
 
-```text
+```
 .git
 .github
 .venv
@@ -1373,7 +1440,7 @@ README.md
 
 ### 3.15 AI Dockerfile 최종 구조
 
-```text
+```
 변경 빈도 낮음
 ↓
 Python 3.12.11 Base Image
@@ -1434,7 +1501,7 @@ docker run --rm \
 
 실행 흐름:
 
-```text
+```
 Container 실행
 ↓
 non-root app User
@@ -1468,7 +1535,7 @@ docker history needu-ai:local
 
 Runtime Image의 목표 구성은 다음과 같다.
 
-```text
+```
 Python Runtime
 +
 Application Source
@@ -1491,7 +1558,7 @@ non-root app User
 
 Production AI Image에는 `latest`를 Version 기준으로 사용하지 않는다.
 
-```text
+```
 Git Commit SHA
 ↓
 Docker Build
@@ -1540,18 +1607,29 @@ Backend와 AI Server는 Repository가 다르므로 각각 독립적인 SHA를 �
 | Image | `needu-backend` | `needu-ai` |
 | Health | `/actuator/health` | `/health` |
 | MySQL | 직접 접근 | 직접 접근하지 않음 |
-| Redis | 현재 필수 직접 의존 아님 | AI State / Cache |
+| Redis | OAuth State / Cache / Idempotency / Rate Limit | AI State / Cache |
 | PostgreSQL + pgvector | 직접 접근하지 않음 | 직접 접근 |
 | LLM / Embedding API | 직접 호출하지 않음 | 직접 호출 |
 
 최종적으로 V1에서는 Backend와 AI Server를 각각 별도의 Docker Image로 관리한다.
 
-```text
+```
 Backend Source → Backend Dockerfile → needu-backend:<SHA>
 AI Source → AI Dockerfile → needu-ai:<SHA>
 ```
 
-두 Image 모두 다음 원칙을 공통으로 적용한다.
+Frontend까지 포함하면 V1에서 관리하는 Application Image는 다음과 같다.
+
+| 구분 | Frontend | Backend | AI Server |
+| --- | --- | --- | --- |
+| Image | `needu-frontend` | `needu-backend` | `needu-ai` |
+| Runtime | Node.js + Next.js | Java Runtime | Python + Uvicorn |
+| Port | `3000` | `8080` | `<AI_PORT>` |
+| Runtime User | `nextjs` | `app` | `app` |
+| Production Tag | Git SHA | Git SHA | Git SHA |
+| Registry | Amazon ECR | Amazon ECR | Amazon ECR |
+
+세 Image 모두 다음 원칙을 공통으로 적용한다.
 
 - 동일 Dockerfile을 Local / CI / Production에서 사용
 - Production Secret을 Image에 포함하지 않음
@@ -1560,9 +1638,565 @@ AI Source → AI Dockerfile → needu-ai:<SHA>
 - Health Check 실행 정책은 Docker Compose / CD에서 관리
 - Production Version은 Git Commit SHA로 추적
 
+<a id="4-frontend-dockerfile-작성"></a>
 
-<a id="4-runtime-환경변수-외부화"></a>
-## 4. Runtime 환경변수 외부화
+## 4. Frontend Dockerfile 작성
+
+Frontend는 Next.js App Router를 사용하며 CSR, Server Component, 향후 SSR 및 요청 기반 Server 기능을 사용한다.
+
+따라서 `output: "export"` 기반 정적 배포를 사용하지 않고 **Next.js Server가 실행되는 Docker Container**로 배포한다.
+
+### 4.1 Frontend Docker Image 기준
+
+| 항목 | V1 기준 |
+| --- | --- |
+| Framework | Next.js `16.3.5` |
+| Router | App Router |
+| React | `19.2.8` |
+| TypeScript | `5.x` |
+| Node.js | `24.10.0` 이상 |
+| Package Manager | npm |
+| Lock File | `package-lock.json` |
+| Build | `next build` |
+| Runtime Output | `output: "standalone"` |
+| Runtime Server | Node.js + Next.js Server |
+| Application Port | `3000` |
+| Image Name | `needu-frontend` |
+| Runtime User | non-root `nextjs` |
+| Production Tag | Git Commit SHA |
+
+Frontend Repository는 최소 다음 구조를 가진다.
+
+```
+Frontend Repository
+├─ Dockerfile
+├─ .dockerignore
+├─ package.json
+├─ package-lock.json
+├─ next.config.*
+├─ public/
+├─ app/
+└─ Application Source
+```
+
+### 4.2 `output: "standalone"` 사용
+
+Frontend를 Docker Container로 실행하므로 V1에서는 Next.js의 standalone Output을 사용한다.
+
+`next.config.ts`를 사용하는 경우:
+
+```tsx
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+};
+
+export default nextConfig;
+```
+
+Build 이후 다음 Runtime 결과가 생성된다.
+
+```
+.next/
+├─ standalone/
+└─ static/
+```
+
+`standalone`에는 Production Server 실행에 필요한 최소 Node.js Dependency와 Server Code가 포함된다.
+
+Runtime Container에서는 전체 `node_modules`와 Source Code를 다시 설치하지 않고 standalone 결과를 사용한다.
+
+```
+next build
+↓
+.next/standalone
+↓
+Runtime Image
+↓
+node server.js
+```
+
+### 4.3 Layer 순서 설계
+
+Frontend도 변경 빈도가 낮은 Dependency 정의 파일을 먼저 복사하고 Source Code를 뒤쪽에 배치한다.
+
+```
+변경 빈도 낮음
+↓
+Node.js Base Image
+↓
+package.json
+↓
+package-lock.json
+↓
+npm ci
+↓
+Application Source
+↓
+next build
+↓
+변경 빈도 높음
+```
+
+이를 통해 Source Code만 변경된 경우 npm Dependency 설치 Layer를 재사용할 수 있다.
+
+### 4.4 Multi-stage Build 적용
+
+Frontend Image도 Build Stage와 Runtime Stage를 분리한다.
+
+```
+Dependencies Stage
+├─ Node.js
+├─ package.json
+├─ package-lock.json
+└─ node_modules
+
+Builder Stage
+├─ node_modules
+├─ Application Source
+└─ next build
+
+Runtime Stage
+├─ Node.js Runtime
+├─ .next/standalone
+├─ .next/static
+├─ public
+└─ non-root nextjs User
+```
+
+Build Tool과 전체 Source Code를 Runtime Image에 불필요하게 포함하지 않는다.
+
+### 4.5 Need U Frontend Dockerfile
+
+https://docs.docker.com/guides/nextjs
+
+```docker
+# syntax=docker/dockerfile:1
+
+# =========================================================
+# 1. Dependencies Stage
+# =========================================================
+
+FROM node:24.10.0-alpine AS deps
+
+WORKDIR /app
+
+# Dependency 파일만 먼저 복사
+COPY package.json package-lock.json ./
+
+# Lock File 기준 Dependency 설치
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+
+# =========================================================
+# 2. Build Stage
+# =========================================================
+
+FROM node:24.10.0-alpine AS builder
+
+WORKDIR /app
+
+# Next.js Telemetry 비활성화
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# 설치된 Dependency 복사
+COPY --from=deps /app/node_modules ./node_modules
+
+# Source Code 복사
+COPY . .
+
+# Production Build
+RUN npm run build
+
+# =========================================================
+# 3. Runtime Stage
+# =========================================================
+
+FROM node:24.10.0-alpine AS runtime
+
+WORKDIR /app
+
+# Production Runtime 설정
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+
+# non-root 사용자 생성
+RUN addgroup --system --gid 1001 nodejs \
+    && adduser --system --uid 1001 nextjs
+
+# Public Asset 복사
+COPY --from=builder /app/public ./public
+
+# .next Directory 권한 설정
+RUN mkdir .next \
+    && chown nextjs:nodejs .next
+
+# Standalone Runtime 복사
+COPY --from=builder --chown=nextjs:nodejs \
+    /app/.next/standalone ./
+
+# Static Asset 복사
+COPY --from=builder --chown=nextjs:nodejs \
+    /app/.next/static ./.next/static
+
+USER nextjs
+
+EXPOSE 3000
+
+# Next.js Server 실행
+CMD ["node", "server.js"]
+```
+
+### 4.6 Dependencies Stage
+
+Dependency 설치는 `package-lock.json`을 기준으로 `npm ci`를 사용한다.
+
+```docker
+COPY package.json package-lock.json ./
+
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+```
+
+`npm install` 대신 `npm ci`를 사용하여 Lock File에 기록된 Dependency Version을 기준으로 재현 가능한 Build를 만든다.
+
+npm Cache는 Docker BuildKit Cache Mount를 사용한다.
+
+### 4.7 Build Stage
+
+Dependencies Stage의 `node_modules`를 복사한 뒤 Application Source를 복사한다.
+
+```docker
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+```
+
+Production Build:
+
+```docker
+RUN npm run build
+```
+
+현재 `package.json`의 Build Script는 `next build`를 실행하는 것을 기준으로 한다.
+
+Build 결과:
+
+```
+.next/standalone
+.next/static
+```
+
+### 4.8 Runtime Stage
+
+Runtime Stage에는 Next.js Production Server 실행에 필요한 파일만 복사한다.
+
+```
+public/
+.next/standalone/
+.next/static/
+```
+
+Application Source 전체와 Build용 Dependency를 Runtime Image에 다시 복사하지 않는다.
+
+Standalone Server는 다음 명령으로 실행한다.
+
+```docker
+CMD ["node", "server.js"]
+```
+
+V1에서는 Docker Runtime에 맞춰 `next start` 대신 standalone Output의 `server.js`를 실행한다.
+
+### 4.9 non-root 사용자 적용
+
+Frontend Runtime Process도 root로 실행하지 않는다.
+
+```docker
+RUN addgroup --system --gid 1001 nodejs \
+    && adduser --system --uid 1001 nextjs
+```
+
+Runtime 파일은 `nextjs:nodejs` 소유권으로 복사하고:
+
+```docker
+USER nextjs
+```
+
+를 적용한다.
+
+최종적으로:
+
+```
+Backend → non-root app
+AI Server → non-root app
+Frontend → non-root nextjs
+```
+
+로 운영한다.
+
+### 4.10 Application Port 및 Nginx 연결
+
+Next.js Server Port는 `3000`으로 사용한다.
+
+```docker
+EXPOSE 3000
+```
+
+Frontend도 V1 Docker Compose의 Host Network를 사용하므로 EC2에서 다음 주소로 접근한다.
+
+```
+Nginx
+↓
+localhost:3000
+↓
+Next.js Container
+```
+
+Nginx Routing:
+
+```
+/
+→ <http://localhost:3000>
+
+/api
+→ <http://localhost:8080>
+```
+
+Frontend `3000` Port는 외부 Security Group에 직접 공개하지 않는다.
+
+외부 사용자는 Nginx의 HTTPS `443`을 통해서만 접근한다.
+
+### 4.11 Health Check 관리 위치
+
+Frontend Dockerfile에도 `HEALTHCHECK`를 직접 넣지 않는다.
+
+```
+Dockerfile
+→ Next.js 실행 규격
+
+Docker Compose / CD
+→ Health / Smoke Check 정책
+```
+
+CD에서는 EC2 Host에서 다음 Endpoint의 HTTP 응답을 확인한다.
+
+```
+<http://localhost:3000>
+```
+
+Runtime Image에 Health Probe만을 위한 별도 Tool을 추가하지 않는다.
+
+### 4.12 Runtime 환경변수
+
+Frontend Runtime 환경변수와 Secret도 Docker Image에 직접 포함하지 않는다.
+
+Runtime에서 필요한 Server-side 환경변수는 Docker Compose를 통해 주입한다.
+
+```
+EC2 Frontend env file
+↓
+Docker Compose
+↓
+Frontend Container
+↓
+Next.js Server
+```
+
+주의할 점은 Next.js의 `NEXT_PUBLIC_*` 값은 Browser Bundle에 포함될 수 있다는 것이다.
+
+따라서 Secret은 `NEXT_PUBLIC_*` 변수로 관리하지 않는다.
+
+### 4.13 Frontend `.dockerignore`
+
+Frontend Repository에 다음 `.dockerignore`를 사용한다.
+
+```
+.git
+.github
+
+node_modules
+.next
+
+coverage
+
+*.log
+
+.env
+.env.*
+
+.idea
+.vscode
+
+README.md
+```
+
+Local `node_modules`, `.next`, Secret 파일을 Docker Build Context에서 제외한다.
+
+### 4.14 Local Docker Build 검증
+
+```bash
+docker build -t needu-frontend:local .
+```
+
+확인 항목:
+
+- Node.js `24.10.0` Build / Runtime Stage
+- `npm ci` 성공
+- `next build` 성공
+- `.next/standalone` 생성
+- Multi-stage Build 성공
+- Runtime Image 생성
+- Secret 파일 미포함
+
+### 4.15 Local Container 실행 검증
+
+```bash
+docker run --rm \
+  -p 3000:3000 \
+  --env-file .env.local \
+  needu-frontend:local
+```
+
+확인:
+
+```
+Container 실행
+↓
+node server.js
+↓
+Next.js Server Startup
+↓
+3000 Port Listen
+↓
+Browser / HTTP 응답 확인
+```
+
+### 4.16 non-root 적용 확인
+
+```bash
+docker run --rm \
+  --entrypoint id \
+  needu-frontend:local
+```
+
+root가 아닌 `nextjs` 사용자로 실행되는지 확인한다.
+
+### 4.17 Runtime Image 구성 확인
+
+```bash
+docker history needu-frontend:local
+```
+
+Runtime Image 목표:
+
+```
+Node.js Runtime
++
+Next.js standalone Server
++
+Static Asset
++
+public/
++
+non-root nextjs User
+```
+
+확인 대상:
+
+- Local `node_modules`가 그대로 포함되지 않았는지
+- Source Code 전체가 불필요하게 Runtime Image에 포함되지 않았는지
+- `.env` / `.env.*`가 포함되지 않았는지
+- `.next/standalone`이 정상적으로 포함되었는지
+- `.next/static`이 포함되었는지
+- `public/`이 포함되었는지
+- Runtime User가 `nextjs`인지
+
+### 4.18 Git Commit SHA Tag 규칙
+
+Frontend Production Image도 `latest`를 Version 기준으로 사용하지 않는다.
+
+```
+Git Commit SHA
+↓
+Docker Build
+↓
+needu-frontend:<Git Commit SHA>
+↓
+Amazon ECR
+↓
+Production Deployment
+```
+
+Frontend / Backend / AI Server Repository는 각각 독립적인 Git Commit SHA를 사용한다.
+
+### 4.19 Frontend Image Contract
+
+| 항목 | V1 기준 |
+| --- | --- |
+| Image Name | `needu-frontend` |
+| Framework | Next.js `16.3.5` |
+| Router | App Router |
+| React | `19.2.8` |
+| TypeScript | `5.x` |
+| Node.js | `24.10.0` |
+| Package Manager | npm |
+| Lock File | `package-lock.json` |
+| Build | `next build` |
+| Runtime Output | `standalone` |
+| Runtime Command | `node server.js` |
+| Application Port | `3000` |
+| Runtime User | non-root `nextjs` |
+| Nginx Target | `localhost:3000` |
+| Runtime Secret | Image 외부에서 주입 |
+| Production Tag | Git Commit SHA |
+| Health / Smoke Check | Docker Compose / CD에서 관리 |
+| CPU / Memory | Docker Compose에서 관리 |
+
+### 4.20 V1 Application Image 구조
+
+V1의 Application Image는 다음 세 개로 관리한다.
+
+```
+Frontend Source
+→ Frontend Dockerfile
+→ needu-frontend:<Frontend SHA>
+
+Backend Source
+→ Backend Dockerfile
+→ needu-backend:<Backend SHA>
+
+AI Source
+→ AI Dockerfile
+→ needu-ai:<AI SHA>
+```
+
+Docker Compose에서는:
+
+```
+Docker Compose
+├─ frontend
+├─ backend
+├─ ai
+└─ redis
+```
+
+를 실행한다.
+
+Nginx는 Host에서 실행하며 외부 HTTPS 요청을 Frontend와 Backend에 전달한다.
+
+```
+User
+↓
+Nginx :443
+├─ /     → localhost:3000 → Frontend
+└─ /api  → localhost:8080 → Backend
+```
+
+<a id="5-runtime-환경변수-외부화"></a>
+
+## 5. Runtime 환경변수 외부화
 
 Docker Image에는 환경에 따라 달라지는 값이나 Secret을 포함하지 않는다.
 
@@ -1596,6 +2230,9 @@ DB_NAME=needu
 DB_USERNAME=needu
 DB_PASSWORD=
 
+REDIS_HOST=localhost
+REDIS_PORT=6379
+
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
 
@@ -1621,8 +2258,9 @@ JVM Resource Option
 
 이를 통해 동일한 Docker Image를 Local, Test, Production 환경에서 재사용할 수 있다.
 
-<a id="5-backend-local-docker-build-검증"></a>
-## 5. Backend Local Docker Build 검증
+<a id="6-backend-local-docker-build-검증"></a>
+
+## 6. Backend Local Docker Build 검증
 
 Dockerfile 작성 후 Local 환경에서 Image가 정상적으로 Build되는지 확인한다.
 
@@ -1665,8 +2303,9 @@ Runtime Stage로 app.jar 복사
 - Multi-stage Build 정상 수행
 - Secret이 Build Context 또는 Image에 포함되지 않음
 
-<a id="6-backend-local-container-실행-검증"></a>
-## 6. Backend Local Container 실행 검증
+<a id="7-backend-local-container-실행-검증"></a>
+
+## 7. Backend Local Container 실행 검증
 
 Build된 Image를 직접 실행하여 Spring Boot Application이 정상적으로 시작되는지 확인한다.
 
@@ -1707,7 +2346,7 @@ Spring Boot Startup
 Health Check:
 
 ```
-curl http://localhost:8080/actuator/health
+curl <http://localhost:8080/actuator/health>
 ```
 
 정상 응답 기준:
@@ -1740,8 +2379,9 @@ docker run --rm \
 
 Container가 root가 아닌 `app` 사용자 권한으로 실행되는지 확인한다.
 
-<a id="7-backend-image-구성-확인"></a>
-## 7. Backend Image 구성 확인
+<a id="8-backend-image-구성-확인"></a>
+
+## 8. Backend Image 구성 확인
 
 Multi-stage Build가 의도한 대로 적용되어 Runtime Image에 불필요한 Build 파일이 포함되지 않았는지 확인한다.
 
@@ -1780,8 +2420,9 @@ Application 실행 사용자
 
 단순히 Image 크기를 최소화하는 것이 목표가 아니라, **실제 Application 실행에 필요한 구성만 포함한 재현 가능한 Runtime Image를 만드는 것**을 기준으로 한다.
 
-<a id="8-backend-git-commit-sha-tag-규칙"></a>
-## 8. Backend Git Commit SHA Tag 규칙
+<a id="9-backend-git-commit-sha-tag-규칙"></a>
+
+## 9. Backend Git Commit SHA Tag 규칙
 
 Production Backend Image에는 `latest` Tag를 사용하지 않는다.
 
@@ -1832,8 +2473,9 @@ Production Deployment
 
 또한 Rollback 시 이전 Commit SHA Image를 그대로 다시 실행할 수 있다.
 
-<a id="9-backend-image-contract"></a>
-## 9. Backend Image Contract
+<a id="10-backend-image-contract"></a>
+
+## 10. Backend Image Contract
 
 M1에서는 Dockerfile뿐만 아니라 이후 실행 환경에서도 동일하게 사용할 수 있도록 Backend Image 실행 규격을 정의한다.
 
@@ -1876,14 +2518,14 @@ Production Environment Variable 실제 값
 
 V1 초기 Compose 기준은 다음과 같이 시작한다.
 
-```text
+```
+Frontend Memory Limit = M2 Resource Budget에서 확정
 Backend Memory Limit = 1536m
 AI Server Memory Limit = 512m
 Redis Memory Limit = 256m
 ```
 
 이 중 M1 문서는 Backend Image 규격을 다루므로 Backend Image 자체에는 Memory Limit을 포함하지 않고 M2 Compose에서 적용한다.
-
 
 즉 역할은 다음과 같이 나눈다.
 
@@ -1894,150 +2536,3 @@ M1 Dockerfile
 M2 Docker Compose
 → 해당 Image를 운영 환경에서 어떻게 실행할 것인가
 ```
-
-<a id="10-m1-최종-완료-조건"></a>
-## 10. M1 최종 완료 조건
-
-M1은 다음 조건을 충족하면 완료한다.
-
-### Backend 실행 규격
-
-- Java `25 LTS`
-- Eclipse Temurin 사용
-- Spring Boot Port `8080`
-- 운영 Profile `prod`
-- 실행 JAR 이름 `app.jar`
-- `/actuator/health` 사용
-- Production Environment Variable 규칙 정의
-
-### Dockerfile
-
-- Multi-stage Build 적용
-- Gradle Wrapper 사용
-- 변경 빈도를 고려한 Layer 순서 적용
-- Gradle Build Cache 적용
-- Build Stage와 Runtime Stage 분리
-- Runtime Image에 `app.jar`만 전달
-- `.dockerignore` 작성
-- Secret Image 포함 금지
-- Runtime Container를 non-root `app` 사용자로 실행
-
-### Verification
-
-- `docker build` 성공
-- `needu-backend:local` 생성
-- Container 실행 성공
-- Spring Boot Startup 성공
-- Port `8080` 정상
-- `/actuator/health` 정상
-- Environment Variable 주입 정상
-- MySQL 연결 정상
-- AI Server URL 환경변수 정상 주입
-- Runtime Image에 불필요한 Build 파일이 없는지 확인
-
-### Version
-
-- `latest` 사용하지 않음
-- Git Commit SHA Tag 규칙 적용
-
-
-### AI Server Image
-
-- Python `3.12.11`
-- `uv` 사용
-- `pyproject.toml` + `uv.lock` 기준 Dependency 설치
-- FastAPI / Uvicorn 실행
-- `needu-ai` Image Build 성공
-- `/health` Endpoint 사용
-- Redis `localhost:6379` 접근
-- PostgreSQL + pgvector `localhost:5432` 접근
-- 외부 LLM / Embedding API Secret은 Image 외부에서 주입
-- Git Commit SHA Tag 규칙 적용
-
-<a id="11-m1-최종-산출물"></a>
-## 11. M1 최종 산출물
-
-M1 완료 후 Backend Repository에는 최소 다음 파일이 존재한다.
-
-```
-Backend Repository
-├─ Dockerfile
-├─ .dockerignore
-├─ build.gradle
-├─ settings.gradle
-├─ gradlew
-├─ gradle/
-└─ src/
-```
-
-AI Repository에는 최소 다음 파일이 존재한다.
-
-```text
-AI Repository
-├─ Dockerfile
-├─ .dockerignore
-├─ pyproject.toml
-├─ uv.lock
-└─ Application Source
-```
-
-`build.gradle`에는 Spring Boot 실행 JAR 이름을 명확하게 하기 위해 다음 설정을 적용한다.
-
-```
-bootJar {
-    archiveFileName = 'app.jar'
-}
-```
-
-### Backend Image Contract
-
-```
-Image
-needu-backend
-
-Java
-25 LTS
-
-JDK
-Eclipse Temurin
-
-Artifact
-app.jar
-
-Port
-8080
-
-Profile
-prod
-
-Health
-/actuator/health
-
-Database
-localhost:3306
-
-AI Server
-http://localhost:<AI_PORT>
-
-Runtime Secret
-EC2 .env → Docker Compose → Backend
-
-Tag
-Git Commit SHA
-```
-
-최종적으로 M1은 단순히 Spring Boot Application을 Docker로 한 번 실행해보는 단계가 아니다.
-
-M2 Docker Compose와 M3 CI/CD에서 동일하게 사용할 수 있도록:
-
-```
-Build 방식
-Runtime 구성
-실행 Port
-Application JAR
-Environment Variable 방식
-Image Tag
-Health Endpoint
-```
-
-를 포함한 Backend와 AI Server Docker Image의 공통 실행 규격을 완성하는 단계로 정의한다.
