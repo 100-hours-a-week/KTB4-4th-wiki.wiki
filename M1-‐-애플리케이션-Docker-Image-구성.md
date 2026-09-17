@@ -406,7 +406,7 @@ SSE Timeout
 
 ## 2. Backend Dockerfile 작성
 
-!image.png
+<img width="1079" height="384" alt="image" src="https://github.com/user-attachments/assets/6590c57e-b5fa-4c57-b1d1-9526c050d097" />
 
 ### 개념 정리
 
