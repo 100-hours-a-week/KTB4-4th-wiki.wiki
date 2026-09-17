@@ -111,7 +111,7 @@ AI Server는 외부에 직접 노출하지 않고 Backend를 통해 호출한다
 | Image Tag | Git Commit SHA |
 | Restart Policy | `unless-stopped` |
 | Logging | `json-file` + Log Rotation |
-| Redis Dependency | Backend / AI Server → Redis `service_healthy` |
+| Redis Dependency |  AI Server → Redis `service_healthy` |
 | Persistent Volume | Application / Redis에는 사용하지 않음 |
 
 ### Host Network를 사용하는 이유
@@ -613,7 +613,7 @@ Container가 먼저 실행되더라도 Redis가 실제 요청을 처리할 준�
 
 **해결**
 
-Redis Health Check를 기준으로 Backend와 AI Server의 Dependency를 설정했다.
+Redis Health Check를 기준으로 AI Server의 Dependency를 설정했다.
 
 ```yaml
 depends_on:
