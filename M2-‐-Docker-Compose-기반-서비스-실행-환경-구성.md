@@ -194,9 +194,9 @@ services:
       test:
         [
           "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8080/actuator/health')"
+          "curl",
+          "-f",
+          "http://localhost:8080/actuator/health"
         ]
       interval: 10s
       timeout: 5s
