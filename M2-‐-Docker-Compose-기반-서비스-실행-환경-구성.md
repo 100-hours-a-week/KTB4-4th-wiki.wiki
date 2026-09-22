@@ -136,6 +136,7 @@ AI Server
 ## 4. Docker Compose
 
 ```yaml
+```yaml
 services:
   frontend:
     image: ${FRONTEND_IMAGE}
@@ -145,6 +146,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      BACKEND_API_BASE_URL: ${BACKEND_API_BASE_URL}
 
     restart: unless-stopped
 
@@ -154,7 +156,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "require('http').get('http://localhost:3000/', (res) => { process.exit(res.statusCode >= 200 && res.statusCode < 500 ? 0 : 1) }).on('error', () => process.exit(1))"
+          "require('http').get('http://localhost:3000/', (res) => { process.exit(res.statusCode >= 200 && res.statusCode < 500 ? 0 : 1) }).on('error', () => process.exit(1)"
         ]
       interval: 10s
       timeout: 5s
@@ -172,21 +174,19 @@ services:
     network_mode: host
 
     environment:
-      DB_HOST: ${DB_HOST}
-      DB_PORT: ${DB_PORT}
-      DB_NAME: ${DB_NAME}
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
 
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
       KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
+      KAKAO_FRIEND_REDIRECT_URI: ${KAKAO_FRIEND_REDIRECT_URI}
 
       JWT_SECRET: ${JWT_SECRET}
-      JWT_ACCESS_TOKEN_EXPIRATION: ${JWT_ACCESS_TOKEN_EXPIRATION}
-      JWT_REFRESH_TOKEN_EXPIRATION: ${JWT_REFRESH_TOKEN_EXPIRATION}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE}
 
-      AI_SERVER_URL: ${AI_SERVER_URL}
+      AI_SERVER_BASE_URL: ${AI_SERVER_BASE_URL}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
 
     restart: unless-stopped
 
@@ -223,11 +223,20 @@ services:
       REDIS_URL: ${REDIS_URL}
       AI_DATABASE_URL: ${AI_DATABASE_URL}
 
-      RESPONSE_MODEL_BASE_URL: ${RESPONSE_MODEL_BASE_URL}
-      EXTRACTION_MODEL_BASE_URL: ${EXTRACTION_MODEL_BASE_URL}
-      MODEL_API_KEY: ${MODEL_API_KEY}
       RESPONSE_MODEL_NAME: ${RESPONSE_MODEL_NAME}
       EXTRACTION_MODEL_NAME: ${EXTRACTION_MODEL_NAME}
+
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      MODEL_API_KEY: ${MODEL_API_KEY}
+
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS}
+      UPSTAGE_API_KEY: ${UPSTAGE_API_KEY}
+
+      RESPONSE_MODEL_TIMEOUT_SECONDS: ${RESPONSE_MODEL_TIMEOUT_SECONDS}
+      EXTRACTION_MODEL_TIMEOUT_SECONDS: ${EXTRACTION_MODEL_TIMEOUT_SECONDS}
+      SUMMARY_MODEL_TIMEOUT_SECONDS: ${SUMMARY_MODEL_TIMEOUT_SECONDS}
 
     depends_on:
       redis:
@@ -274,7 +283,12 @@ services:
     restart: unless-stopped
 
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -285,6 +299,172 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+```
+
+services:
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    network_mode: host
+
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      BACKEND_API_BASE_URL: ${BACKEND_API_BASE_URL}
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://localhost:3000/', (res) => { process.exit(res.statusCode >= 200 && res.statusCode < 500 ? 0 : 1) }).on('error', () => process.exit(1)"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    network_mode: host
+
+    environment:
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
+      KAKAO_FRIEND_REDIRECT_URI: ${KAKAO_FRIEND_REDIRECT_URI}
+
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE}
+
+      AI_SERVER_BASE_URL: ${AI_SERVER_BASE_URL}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-f",
+          "http://localhost:8080/actuator/health"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ai-server:
+    image: ${AI_IMAGE}
+    network_mode: host
+
+    environment:
+      APP_ENV: ${APP_ENV}
+      APP_VERSION: ${APP_VERSION}
+      LOG_LEVEL: ${LOG_LEVEL}
+
+      SERVICE_TOKEN: ${SERVICE_TOKEN}
+
+      REDIS_URL: ${REDIS_URL}
+      AI_DATABASE_URL: ${AI_DATABASE_URL}
+
+      RESPONSE_MODEL_NAME: ${RESPONSE_MODEL_NAME}
+      EXTRACTION_MODEL_NAME: ${EXTRACTION_MODEL_NAME}
+
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      MODEL_API_KEY: ${MODEL_API_KEY}
+
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS}
+      UPSTAGE_API_KEY: ${UPSTAGE_API_KEY}
+
+      RESPONSE_MODEL_TIMEOUT_SECONDS: ${RESPONSE_MODEL_TIMEOUT_SECONDS}
+      EXTRACTION_MODEL_TIMEOUT_SECONDS: ${EXTRACTION_MODEL_TIMEOUT_SECONDS}
+      SUMMARY_MODEL_TIMEOUT_SECONDS: ${SUMMARY_MODEL_TIMEOUT_SECONDS}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    network_mode: host
+
+    command:
+      [
+        "redis-server",
+        "--bind",
+        "127.0.0.1",
+        "--protected-mode",
+        "yes",
+        "--save",
+        "",
+        "--appendonly",
+        "no"
+      ]
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+
 ```
 
 > Compose에서는 실제 Secret 값을 관리하지 않고 EC2의 `.env`에서 값을 주입한다.
