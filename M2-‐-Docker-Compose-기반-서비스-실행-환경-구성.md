@@ -135,7 +135,7 @@ AI Server
 
 ## 4. Docker Compose
 
-```yaml
+
 ```yaml
 services:
   frontend:
