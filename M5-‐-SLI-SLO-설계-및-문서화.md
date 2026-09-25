@@ -1,6 +1,18 @@
-# Need U V1 SLI/SLO 설계
+<p>Need U V1의 신뢰성 목표를 정의한다. V1은 단일 EC2 위에 7개 프로세스가 올라간 시장 검증용 구성이므로, 이 문서의 목표는 높은 가용성을 약속하는 것이 아니라 <strong>현재 구조에서 실제로 측정 가능하고 달성 가능한 수준을 숫자로 고정하는 것</strong>이다.</p>
 
-Need U V1의 신뢰성 목표를 정의한다. V1은 단일 EC2 위에 7개 프로세스가 올라간 시장 검증용 구성이므로, 이 문서의 목표는 높은 가용성을 약속하는 것이 아니라 **현재 구조에서 실제로 측정 가능하고 달성 가능한 수준을 숫자로 고정하는 것**이다.
+항목 | 값
+-- | --
+대상 | Need U V1 (단일 EC2 t3.medium)
+측정 주기 | 28일 Rolling Window
+서비스 도달 가용성 | 99.0%
+페이지 · API 요청 성공률 | 99.0%
+페이지 응답 지연 | 95% ≤ 800ms / 99% ≤ 2,000ms
+API 응답 지연 | 95% ≤ 300ms / 99% ≤ 1,000ms
+AI 대화 | 4주 관측 후 확정
+SLA | 정의하지 않음
+
+
+<!-- notionvc: b43f4dfd-b150-4b47-9094-db03732bfa9b -->Need U V1의 신뢰성 목표를 정의한다. V1은 단일 EC2 위에 7개 프로세스가 올라간 시장 검증용 구성이므로, 이 문서의 목표는 높은 가용성을 약속하는 것이 아니라 **현재 구조에서 실제로 측정 가능하고 달성 가능한 수준을 숫자로 고정하는 것**이다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -12,82 +24,6 @@ Need U V1의 신뢰성 목표를 정의한다. V1은 단일 EC2 위에 7개 프�
 | API 응답 지연 | **95% ≤ 300ms / 99% ≤ 1,000ms** |
 | AI 대화 | 4주 관측 후 확정 |
 | SLA | **정의하지 않음** |
-
-## 목차
-
-- [1. 목적과 범위](#1-목적과-범위)
-  - [1.1 왜 V1 단계에서 SLI/SLO를 정의하는가](#11-왜-v1-단계에서-slislo를-정의하는가)
-  - [1.2 SLA를 정의하지 않는 이유](#12-sla를-정의하지-않는-이유)
-  - [1.3 이 문서가 다루지 않는 것](#13-이-문서가-다루지-않는-것)
-- [2. 용어 정의](#2-용어-정의)
-- [3. V1 구조가 SLO에 주는 제약](#3-v1-구조가-slo에-주는-제약)
-  - [3.1 V1 구성](#31-v1-구성)
-  - [3.2 컴포넌트 장애가 사용자에게 미치는 영향](#32-컴포넌트-장애가-사용자에게-미치는-영향)
-  - [3.3 단일 EC2가 정하는 가용성 상한](#33-단일-ec2가-정하는-가용성-상한)
-  - [3.4 프로세스 수가 가용성에 주는 영향](#34-프로세스-수가-가용성에-주는-영향)
-  - [3.5 메모리가 V1 최대 위험인 이유](#35-메모리가-v1-최대-위험인-이유)
-  - [3.6 배포가 소모하는 예산](#36-배포가-소모하는-예산)
-  - [3.7 측정 가능한 지점](#37-측정-가능한-지점)
-- [4. Critical User Journey](#4-critical-user-journey)
-  - [4.1 CUJ와 컴포넌트 의존 관계](#41-cuj와-컴포넌트-의존-관계)
-  - [4.2 Tier 분류](#42-tier-분류)
-  - [4.3 방문 빈도가 장애 영향에 주는 의미](#43-방문-빈도가-장애-영향에-주는-의미)
-- [5. SLI 설계](#5-sli-설계)
-  - [5.1 성공과 실패의 판정 규칙](#51-성공과-실패의-판정-규칙)
-  - [5.2 SLI-1 · 서비스 도달 가용성](#52-sli-1--서비스-도달-가용성)
-  - [5.3 SLI-2 · 추천 경로 가용성](#53-sli-2--추천-경로-가용성)
-  - [5.4 SLI-3 · 페이지 요청 성공률](#54-sli-3--페이지-요청-성공률)
-  - [5.5 SLI-4 · Tier 1 API 요청 성공률](#55-sli-4--tier-1-api-요청-성공률)
-  - [5.6 SLI-5 · 페이지 응답 지연 / SLI-6 · API 응답 지연](#56-sli-5--페이지-응답-지연--sli-6--api-응답-지연)
-  - [5.7 지연 임계값의 근거](#57-지연-임계값의-근거)
-  - [5.8 SLI-7 · AI 대화](#58-sli-7--ai-대화)
-  - [5.9 SLI 후보에서 제외한 것](#59-sli-후보에서-제외한-것)
-- [6. 트래픽 규모가 SLI에 주는 영향](#6-트래픽-규모가-sli에-주는-영향)
-  - [6.1 요청량 산정](#61-요청량-산정)
-  - [6.2 표본 부족 문제](#62-표본-부족-문제)
-  - [6.3 저트래픽에서 Probe가 필요한 이유](#63-저트래픽에서-probe가-필요한-이유)
-  - [6.4 Window와 갱신 주기](#64-window와-갱신-주기)
-- [7. SLO 목표값](#7-slo-목표값)
-  - [7.1 목표를 정하는 방법](#71-목표를-정하는-방법)
-  - [7.2 가용성 목표 도출](#72-가용성-목표-도출)
-  - [7.3 최종 SLO 표](#73-최종-slo-표)
-  - [7.4 왜 99.9%로 두지 않는가](#74-왜-999로-두지-않는가)
-  - [7.5 배포 중단을 예외로 두지 않는 이유](#75-배포-중단을-예외로-두지-않는-이유)
-- [8. Error Budget](#8-error-budget)
-  - [8.1 예산 산정](#81-예산-산정)
-  - [8.2 예산 소모 항목](#82-예산-소모-항목)
-  - [8.3 Burn Rate 경보](#83-burn-rate-경보)
-  - [8.4 저트래픽에서 Burn Rate 경보의 함정](#84-저트래픽에서-burn-rate-경보의-함정)
-  - [8.5 Dependency SLI](#85-dependency-sli)
-  - [8.6 Error Budget Policy](#86-error-budget-policy)
-- [9. 측정 구현](#9-측정-구현)
-  - [9.1 관측 스택을 인스턴스에 올리지 않는 이유](#91-관측-스택을-인스턴스에-올리지-않는-이유)
-  - [9.2 데이터 소스 구성](#92-데이터-소스-구성)
-  - [9.3 Nginx 로그 포맷](#93-nginx-로그-포맷)
-  - [9.4 Next.js 헬스 엔드포인트](#94-nextjs-헬스-엔드포인트)
-  - [9.5 Spring Boot Actuator 설정](#95-spring-boot-actuator-설정)
-  - [9.6 FastAPI 계측](#96-fastapi-계측)
-  - [9.7 메모리 감시](#97-메모리-감시)
-  - [9.8 호스트 자원 경보 기준](#98-호스트-자원-경보-기준)
-  - [9.9 CloudWatch Logs Insights 질의](#99-cloudwatch-logs-insights-질의)
-  - [9.10 배포 중단 시간과 인증서 감시](#910-배포-중단-시간과-인증서-감시)
-  - [9.11 관측 비용](#911-관측-비용)
-  - [9.12 대시보드 구성](#912-대시보드-구성)
-  - [9.13 경보 목록](#913-경보-목록)
-- [10. 운영 프로세스](#10-운영-프로세스)
-  - [10.1 리뷰 주기](#101-리뷰-주기)
-  - [10.2 SLO 위반 시 절차](#102-slo-위반-시-절차)
-  - [10.3 SLO를 재조정하는 기준](#103-slo를-재조정하는-기준)
-  - [10.4 초기 4주 관측 기간](#104-초기-4주-관측-기간)
-- [11. V1 SLO의 한계](#11-v1-slo의-한계)
-  - [11.1 측정의 한계](#111-측정의-한계)
-  - [11.2 구조의 한계](#112-구조의-한계)
-- [12. V2 인계](#12-v2-인계)
-  - [12.1 V1 측정값이 V2 결정에 쓰이는 방식](#121-v1-측정값이-v2-결정에-쓰이는-방식)
-  - [12.2 SLI 데이터 소스의 전환](#122-sli-데이터-소스의-전환)
-  - [12.3 V2 목표의 구조적 상한](#123-v2-목표의-구조적-상한)
-  - [12.4 도입 체크리스트](#124-도입-체크리스트)
-- [13. 요약](#13-요약)
 
 ## 1. 목적과 범위
 
@@ -126,6 +62,8 @@ SLA  = 외부 계약     → V1에서는 정의하지 않음
 - 추천 결과의 품질 (제품 지표)
 - V2 아키텍처의 SLI/SLO
 
+---
+
 ## 2. 용어 정의
 
 | 용어 | 정의 |
@@ -138,6 +76,8 @@ SLA  = 외부 계약     → V1에서는 정의하지 않음
 | **CUJ** (Critical User Journey) | 사용자가 서비스에서 달성하려는 핵심 흐름. SLI 선정의 출발점이다. |
 
 SLI를 비율로 정의하는 이유는 Error Budget 계산이 가능해지기 때문이다. `p95 = 280ms` 같은 값은 현재 상태를 보여주지만 "이번 달에 얼마나 여유가 남았는가"를 계산할 수 없다. 반면 `300ms 이내 응답 비율 = 96.2%`는 목표 95%와 비교해 남은 예산을 바로 계산할 수 있다.
+
+---
 
 ## 3. V1 구조가 SLO에 주는 제약
 
@@ -169,6 +109,8 @@ SLI를 비율로 정의하는 이유는 Error Budget 계산이 가능해지기 �
                                   Container    + pgvector       LLM/Embedding
                                                EC2 Host
 ```
+
+앱 3종과 DB 2종에 캐시와 **Nginx까지 더해 7개**다. Nginx는 컨테이너가 아니라 호스트에 직접 설치되어 있어 `docker ps`에 잡히지 않지만, 외부 트래픽이 들어오는 유일한 입구이므로 가용성 계산에서 빼면 안 된다.
 
 | 프로세스 | 설치 방식 | 역할 |
 | --- | --- | --- |
@@ -224,6 +166,9 @@ Spring Boot와 MySQL이 `△`인 이유는 Next.js가 살아 있으면 HTML 자�
 
 AWS는 Amazon Compute SLA에서 개별 EC2 인스턴스에 대해 **월 99.5%의 Instance-Level Uptime**을 기준으로 둔다. Region 단위 SLA는 99.99%지만, 인스턴스 하나만 사용하는 구성에서는 Region SLA의 혜택을 받지 못한다.
 
+> 근거: [Amazon Compute Service Level Agreement](https://aws.amazon.com/compute/sla/). Region-Level SLA는 두 개 이상의 AZ에 인스턴스를 띄운 경우에만 적용된다.
+> 
+
 ```
 AWS Region-Level SLA   99.99%
 AWS Instance-Level SLA  99.5%   ← V1이 적용받는 기준
@@ -252,6 +197,8 @@ Nginx → Next.js → Spring Boot → FastAPI → PostgreSQL
 
 컴포넌트 6개
 ```
+
+여기서 6개는 3.1의 프로세스 7개 중 **Redis만 뺀 것**이다. Redis는 캐시라서 죽어도 추천이 느려질 뿐 끊기지는 않으므로(3.2) 가용성 곱셈에 넣지 않는다. 반대로 Nginx는 외부 트래픽의 유일한 입구라 반드시 포함된다.
 
 인스턴스 장애는 6개 모두에 동시에 영향을 주는 공통 원인이므로 따로 곱한다.
 
@@ -303,8 +250,8 @@ Nginx → Next.js → Spring Boot → FastAPI → PostgreSQL
 | Spring Boot (JVM) | 컨테이너 | **1,400 MiB** | 아래 설명 |
 | Next.js (Node) | 컨테이너 | 250 MiB | SSR 프로세스 |
 | FastAPI (Python) | 컨테이너 | 300 MiB | uvicorn + 클라이언트 라이브러리 |
-| **합계** | | **3,020 MiB** | **74%** |
-| 여유 | | 1,076 MiB | 26% |
+| **합계** |  | **3,020 MiB** | **74%** |
+| 여유 |  | 1,076 MiB | 26% |
 
 **JVM이 1,400 MiB를 잡는 이유**가 이 표의 핵심이다. 컨테이너에 메모리 제한을 걸지 않으면 JVM은 호스트 전체인 4 GiB를 보고 기본값 `MaxRAMPercentage=25`에 따라 최대 힙을 1,024 MiB로 잡는다. 여기에 Metaspace, 스레드 스택, 네이티브 메모리가 더해져 RSS는 1.4 GiB 수준이 된다. **JVM은 같은 호스트에 다른 프로세스 6개가 있다는 사실을 모른다.**
 
@@ -353,8 +300,8 @@ MySQL이나 PostgreSQL이 선택되면 더 나쁘다. 호스트 직접 설치라
 | Next.js | 384 MiB | — |
 | FastAPI | 384 MiB | — |
 | Redis | 128 MiB | `maxmemory 96mb`, `maxmemory-policy allkeys-lru` |
-| **컨테이너 합계** | **1,920 MiB** | |
-| 호스트 (OS + Nginx + MySQL + PostgreSQL) | 약 1,020 MiB | |
+| **컨테이너 합계** | **1,920 MiB** |  |
+| 호스트 (OS + Nginx + MySQL + PostgreSQL) | 약 1,020 MiB |  |
 | **총계** | **2,940 MiB (72%)** | Page Cache 여유 1,156 MiB |
 
 Redis의 `maxmemory`를 지정하지 않으면 캐시가 무한히 증가해 OOM의 1순위 원인이 된다. 볼륨 없는 캐시라면 상한과 축출 정책이 반드시 필요하다.
@@ -370,7 +317,7 @@ Redis의 `maxmemory`를 지정하지 않으면 캐시가 무한히 증가해 OOM
 | Next.js | 6회 | 40초 | 4분 | 페이지 전체 |
 | Spring Boot | 8회 | 90초 | 12분 | API 전체 |
 | FastAPI | 4회 | 30초 | 2분 | 추천 · AI |
-| **합계** | **18회** | | **18분** | |
+| **합계** | **18회** |  | **18분** |  |
 
 Spring Boot가 가장 긴 이유는 JVM 기동과 Hibernate 초기화 때문이다. FastAPI가 가장 짧은 이유는 Python 프로세스 기동에 컴파일 단계가 없기 때문이다.
 
@@ -401,6 +348,8 @@ SLI는 측정할 수 없으면 의미가 없다. V1 구조에서 실제로 데�
 **Nginx 로그의 공백이 핵심 제약이다.** 인스턴스가 완전히 다운되면 실패한 요청은 로그에 남지 않으므로, 로그만으로 계산한 성공률은 실제보다 높게 나온다. 외부 Probe 기반 가용성 SLI가 반드시 함께 필요한 이유다.
 
 **FastAPI와 PostgreSQL은 외부에서 보이지 않는다.** 이 둘은 Nginx를 거치지 않으므로 외부 Probe가 직접 상태를 확인할 수 없다. 5.3에서 별도 방법을 쓴다.
+
+---
 
 ## 4. Critical User Journey
 
@@ -501,6 +450,8 @@ DAU / WAU
 
 요청 기반 SLI를 사용자 단위 SLI로 대체하지는 않는다. WAU가 400~500명이면 1명이 0.2%p라서 SLO 목표선으로 쓰기에는 표본이 너무 작다. 대신 **장애 사후 분석과 주간 리뷰에서 "영향받은 고유 사용자 수"를 반드시 함께 기록한다.** 10.1에서 다룬다.
 
+---
+
 ## 5. SLI 설계
 
 ### 5.1 성공과 실패의 판정 규칙
@@ -565,27 +516,27 @@ Route 53의 계산형 헬스 체크로 두 개를 AND 결합한다.
 
 **Nginx 라우팅**
 
-```nginx
+```
 location = /healthz {
     access_log off;
-    proxy_pass http://127.0.0.1:3000/healthz;
+    proxy_pass <http://127.0.0.1:3000/healthz>;
 }
 
 location = /api/health {
     access_log off;
-    proxy_pass http://127.0.0.1:8080/actuator/health/readiness;
+    proxy_pass <http://127.0.0.1:8080/actuator/health/readiness>;
 }
 
 location /_next/ {
-    proxy_pass http://127.0.0.1:3000;
+    proxy_pass <http://127.0.0.1:3000>;
 }
 
 location /api/ {
-    proxy_pass http://127.0.0.1:8080;
+    proxy_pass <http://127.0.0.1:8080>;
 }
 
 location / {
-    proxy_pass http://127.0.0.1:3000;
+    proxy_pass <http://127.0.0.1:3000>;
 }
 ```
 
@@ -637,7 +588,7 @@ SLI-4 (요청 기반)
 | 데이터 소스 | CloudWatch 커스텀 메트릭 `NeedU/AI` → `RecommendationPathHealthy` |
 
 ```bash
-if curl -sf --max-time 3 http://127.0.0.1:8000/health > /dev/null; then
+if curl -sf --max-time 3 <http://127.0.0.1:8000/health> > /dev/null; then
   VALUE=1
 else
   VALUE=0
@@ -770,9 +721,40 @@ Nielsen Norman Group은 응답 시간에 대해 세 가지 한계를 제시한�
 | **1.0초** | **사고의 흐름이 끊기지 않는 한계** |
 | 10초 | 사용자가 주의를 유지하는 한계 |
 
-> 근거: Nielsen Norman Group - Response Times: The 3 Important Limits
+> 근거: [Nielsen Norman Group — Response Times: The 3 Important Limits](https://www.nngroup.com/articles/response-times-3-important-limits/) (1993). 원 출처는 Miller (1968)와 Card 외 (1991)이며, 30년 넘게 값이 바뀌지 않은 이유는 이것이 네트워크나 하드웨어가 아니라 **인간의 인지 특성**에서 나온 수치이기 때문이다.
+> 
 
 Need U에서 사용자가 체감하는 단위는 개별 API가 아니라 **화면 전환**이다. 화면 전환을 1초 안에 끝내는 것을 목표로 두고 역산한다.
+
+**숫자의 성격을 먼저 구분한다**
+
+아래 배분에 등장하는 값은 성격이 다르다. 섞어서 읽으면 전체가 실측인 것처럼 보이므로 미리 구분한다.
+
+| 값 | 성격 | 출처 · 근거 |
+| --- | --- | --- |
+| 화면 전환 1,000ms | **외부 기준** | 위 Nielsen 1초 한계 |
+| 클라이언트 네트워크 200ms | **실측 기반 추정** | 국내 모바일 ping 중앙값 약 69ms의 약 3배 (아래) |
+| Nginx 10ms | **할당값** | 실측 없음. 상한으로 잡은 값 |
+| Next.js 렌더링 150ms | **할당값** | 실측 없음. 남은 예산에서 배분 |
+| 백엔드 호출 2회 | **가정** | 화면 설계 미확정 |
+
+할당값은 "이 정도일 것이다"라는 예측이 아니라 **"이 안에 들어와야 목표가 성립한다"는 제약**이다. 코드가 없는 설계 단계에서 나온 값이므로 4주 관측에서 실측으로 교체한다. 교체 절차는 아래 "검증 계획"에 있다.
+
+**클라이언트 네트워크 200ms의 근거**
+
+SLO 판정에는 `upstream_response_time`을 쓰므로(5.6) 클라이언트 네트워크는 측정 대상이 아니다. 그러나 사용자가 체감하는 1초에는 포함되므로, 서버 예산을 뽑으려면 먼저 빼야 한다.
+
+| 항목 | 값 |
+| --- | --- |
+| 국내 모바일 ping 중앙값 (3사 평균) | 약 69ms |
+| SK Telecom / LG U+ / KT | 63ms / 70ms / 76ms |
+
+> 근거: [SpeedGEO — Republic of Korea 통계](https://www.speedgeo.net/statistics/the-republic-of-korea). 사용자 실측 기반 집계이며 3G·4G·5G가 섞여 있다.
+> 
+
+중앙값 69ms에 200ms를 배정한 이유는 **중앙값이 아니라 꼬리를 덮어야 하기 때문**이다. p95를 목표로 하므로 네트워크 쪽도 p95 상황을 가정해야 하는데, 모바일 RTT의 p95는 중앙값의 2~3배로 벌어지는 것이 일반적이다. 200ms는 중앙값의 약 2.9배이고 왕복 1회분에 DNS와 TLS 재개 여유를 더한 수준이다.
+
+이 값은 **직접 검증할 수 있다.** 9.3에서 Nginx 로그에 `request_time`과 `upstream_response_time`을 모두 남기므로, 둘의 차이가 곧 클라이언트 네트워크 구간이다. 4주 뒤 이 차이의 p95를 보고 200ms를 실측값으로 교체한다.
 
 **SSR 구조에서의 예산 배분**
 
@@ -800,6 +782,10 @@ Next.js가 서버에서 데이터를 가져와 렌더링하면, 사용자가 기
 → API p95 목표 300ms
 ```
 
+**Nginx 10ms**는 loopback 프록시 한 홉에 대한 상한이다. 같은 호스트 안에서 `127.0.0.1`로 넘기는 것이라 정상 부하에서는 1ms 미만이 나온다. 그럼에도 10ms를 잡은 이유는 `t3.medium`이 baseline 0.4 vCPU의 버스트 인스턴스여서(6.1) Credit이 고갈되면 프록시 처리조차 스케줄링 지연을 겪기 때문이다. 즉 이 10ms는 기대값이 아니라 **CPU가 눌렸을 때를 위한 여유**다.
+
+**Next.js 150ms**는 앞의 세 값을 정하고 남은 예산을 백엔드와 나눈 결과다. 렌더링 시간은 화면의 컴포넌트 수와 데이터 크기에 전적으로 좌우되므로 일반적인 벤치마크를 인용하는 것이 의미가 없다. 대신 이 값을 **지켜야 할 상한으로 고정**하고, 넘으면 화면을 쪼개거나 일부를 클라이언트 렌더링으로 돌린다.
+
 페이지 응답 목표는 위 구성 요소의 합이다.
 
 ```
@@ -811,11 +797,41 @@ Next.js 렌더링         150ms
 → 페이지 p95 목표 800ms
 ```
 
+**p95를 더하는 것이 왜 타당한가**
+
+엄밀히 말하면 합의 p95는 각 구간 p95의 합보다 작다. 구간들이 독립이면 최악의 순간이 동시에 오지 않아 분산이 상쇄되기 때문이다. 그래서 보통 이런 덧셈은 지나치게 보수적인 목표를 만든다.
+
+그런데 **V1에서는 독립 가정이 성립하지 않는다.** 프로세스 7개가 `t3.medium` 한 대의 2 vCPU를 공유하므로(3.1), CPU가 눌리는 순간 Nginx와 Next.js와 Spring Boot가 **동시에** 느려진다. 구간 지연이 공통 원인으로 양의 상관을 갖는 구조다. 상관이 1에 가까울수록 합의 p95는 p95의 합에 수렴하므로, 이 환경에서는 단순 덧셈이 오히려 현실에 가까운 모델이다.
+
 `p99` 임계값은 각각 `1,000ms`와 `2,000ms`로 둔다. API 하나가 1초를 넘으면 그 화면은 어떤 조합으로도 1초 안에 완성될 수 없고, 페이지가 2초를 넘으면 Nielsen의 1초 한계를 두 배 초과한다.
+
+**가장 민감한 가정은 백엔드 호출 횟수다**
+
+배분에서 값을 가장 크게 흔드는 것은 Nginx나 렌더링이 아니라 **화면당 직렬 호출 횟수**다. 640ms를 몇 번으로 나누느냐의 문제이기 때문이다.
+
+| 화면당 직렬 호출 | API 호출당 예산 | API p95 목표 | 판단 |
+| --- | --- | --- | --- |
+| 1회 | 640ms | 600ms | 여유 있음 |
+| **2회 (채택)** | **320ms** | **300ms** | 달성 가능한 범위 |
+| 3회 | 213ms | 200ms | 빠듯함 |
+| 4회 | 160ms | 150ms | JPA 기반 API로는 비현실적 |
+
+읽는 방법은 이렇다. **화면 하나가 백엔드를 3번 이상 직렬로 부르기 시작하면 API 목표를 낮추는 것이 아니라 화면 설계를 고쳐야 한다.** 호출을 병렬화하거나 백엔드에서 합쳐서 한 번에 내려주는 쪽이 맞다. 직렬 호출 횟수는 9.3의 `X-Request-Id`로 같은 요청에 묶인 API 호출을 세면 확인할 수 있다.
 
 **이 계산의 전제**
 
 위 배분은 **SSR로 데이터를 가져오는 화면**을 기준으로 한다. 클라이언트에서 데이터를 가져오는 화면이라면 페이지 응답은 HTML 껍데기만 반환하므로 훨씬 빠르고, 목표를 여유 있게 초과 달성할 것이다.
+
+**검증 계획**
+
+4주 관측에서 아래를 측정해 할당값을 실측값으로 교체한다. 교체 후 합이 800ms를 넘으면 목표를 늘리는 것이 아니라 초과한 구간을 줄인다.
+
+| 할당값 | 측정 방법 | 교체 판단 |
+| --- | --- | --- |
+| 클라이언트 네트워크 200ms | `request_time − upstream_response_time` p95 (9.3) | 실측으로 교체 |
+| Nginx 10ms | `upstream_response_time` 과 애플리케이션 자체 측정값의 차 | 30ms 초과 시 CPU Credit 확인 |
+| Next.js 150ms | Next.js 응답 시간 − 백엔드 호출 합 | 초과 시 화면 분할 또는 클라이언트 렌더링 |
+| 백엔드 호출 2회 | `X-Request-Id` 로 묶은 API 호출 수의 분포 | 3회 이상이면 화면 설계 재검토 |
 
 4주 관측 후 실제 렌더링 방식 분포를 확인해 페이지 목표를 하향 조정한다. 10.4에서 다룬다.
 
@@ -872,6 +888,8 @@ FastAPI에서 두 값(전체 처리 시간, 외부 LLM 대기 시간)을 모두 
 | 배포 성공률 | 개발 프로세스 지표다. Error Budget 소모 항목으로는 추적한다 |
 
 SLI를 늘리면 대시보드는 화려해지지만 판단은 어려워진다. **"이 숫자가 나빠지면 무엇을 할 것인가"에 답할 수 없는 지표는 SLI가 아니라 모니터링 항목**으로 둔다.
+
+---
 
 ## 6. 트래픽 규모가 SLI에 주는 영향
 
@@ -1012,6 +1030,8 @@ Probe 기반 (1분 해상도, 감지 지연 60초)
 
 Rolling Window를 쓰면 월초에 Error Budget이 리셋되면서 생기는 왜곡도 없앨 수 있다.
 
+---
+
 ## 7. SLO 목표값
 
 ### 7.1 목표를 정하는 방법
@@ -1121,6 +1141,8 @@ V1의 목표는 세 단계로 도출한다.
 
 배포 중단이 Error Budget을 소모하도록 두면 그 소모량 자체가 V2 요구사항의 근거가 된다. 사용자 관점에서도 중단은 중단이다. 새벽 3시에 접속한 사용자에게 "계획된 배포였다"는 설명은 의미가 없다.
 
+---
+
 ## 8. Error Budget
 
 ### 8.1 예산 산정
@@ -1180,25 +1202,57 @@ Burn Rate
 
 Burn Rate `1`은 Window가 끝나는 시점에 예산을 정확히 다 쓰는 속도다. `13.4`는 그 13.4배 속도이므로 예산이 약 2일 만에 소진된다.
 
-| 이름 | 관측 구간 | Burn Rate | 의미 | 대응 |
+**임계값의 출처**
+
+관측 구간과 예산 소모 비율은 직접 정한 값이 아니라 Google SRE Workbook의 권고를 그대로 따른 것이다.
+
+> **We recommend 2% budget consumption in one hour and 5% budget consumption in six hours as reasonable starting numbers for paging, and 10% budget consumption in three days as a good baseline for ticket alerts.**
+> 
+> 
+> 근거: [Google SRE Workbook — Alerting on Service-Level Objectives](https://sre.google/workbook/alerting-on-slos/), 6: Multiwindow, Multi-Burn-Rate Alerts
+> 
+
+Workbook이 제시하는 표는 **30일 Window 기준**이다.
+
+| Severity | Long window | Short window | Burn rate | Error budget consumed |
 | --- | --- | --- | --- | --- |
-| **Fast Burn** | 1시간 | **13.4** | 1시간에 예산 2% 소모 | 즉시 대응 |
-| **Slow Burn** | 6시간 | **5.6** | 6시간에 예산 5% 소모 | 즉시 확인 |
-| **Trend** | 3일 | **1.0** | 3일에 예산 10% 소모 | 일간 리뷰 |
+| Page | 1 hour | 5 minutes | 14.4 | 2% |
+| Page | 6 hours | 30 minutes | 6 | 5% |
+| Ticket | 3 days | 6 hours | 1 | 10% |
+
+Need U는 28일 Window를 쓰므로(6.4) `14.4`와 `6`을 그대로 쓸 수 없다. Burn Rate는 Window 길이에 반비례하기 때문에 28/30을 곱한 값으로 환산해야 한다. 이것이 `13.4`와 `5.6`이 나온 이유다.
 
 ```
+Burn Rate = (예산 소모 비율) ÷ (관측 구간 ÷ Window)
+
 Fast Burn
 1시간 ÷ 28일 = 1/672 = 0.149%
-Burn Rate = 2% ÷ 0.149% = 13.4
+Burn Rate = 2% ÷ 0.149% = 13.4        (30일이면 14.4)
 
 Slow Burn
 6시간 ÷ 28일 = 0.893%
-Burn Rate = 5% ÷ 0.893% = 5.6
+Burn Rate = 5% ÷ 0.893% = 5.6         (30일이면 6)
 
 Trend
 3일 ÷ 28일 = 10.7%
-Burn Rate = 10% ÷ 10.7% = 0.93 ≈ 1.0
+Burn Rate = 10% ÷ 10.7% = 0.93 ≈ 1.0  (30일이면 정확히 1)
 ```
+
+Burn Rate 값이 SLO 목표값과 무관하다는 점에 유의한다. `13.4`는 99.0%든 99.9%든 동일하고, 달라지는 것은 임계 오류율이다. 99.0% 목표에서 Fast Burn 임계 오류율은 `13.4 × 1% = 13.4%`다.
+
+**짧은 구간을 함께 보는 이유**
+
+Workbook은 각 경보에 **긴 구간의 1/12 길이인 짧은 구간**을 AND로 묶으라고 권고한다. 긴 구간만 쓰면 장애가 끝난 뒤에도 평균이 내려올 때까지 경보가 계속 울린다. 1시간 구간이면 복구 후 1시간을 더 울린다.
+
+| 이름 | 긴 구간 | 짧은 구간 | Burn Rate | 의미 | 대응 |
+| --- | --- | --- | --- | --- | --- |
+| **Fast Burn** | 1시간 | 5분 | **13.4** | 1시간에 예산 2% 소모 | 즉시 대응 |
+| **Slow Burn** | 6시간 | 30분 | **5.6** | 6시간에 예산 5% 소모 | 즉시 확인 |
+| **Trend** | 3일 | 6시간 | **1.0** | 3일에 예산 10.7% 소모 | 일간 리뷰 |
+
+두 구간이 **모두** 임계값을 넘을 때만 경보를 울린다. 그러면 장애가 끝나고 5분 뒤에 Fast Burn이 해제된다.
+
+다만 V1에서는 짧은 구간의 표본이 얇다. Probe가 1분 간격이므로 5분 구간은 5샘플뿐이고, 13.4% 임계값은 `5샘플 중 1건 실패`(20%)면 넘는다. 따라서 Fast Burn의 짧은 구간은 사실상 **"지금도 Probe가 실패하고 있는가"** 라는 확인에 가깝다. 이 역할로는 충분하므로 그대로 둔다.
 
 Probe 기준으로 환산하면 각 임계값이 무엇을 의미하는지 분명해진다.
 
@@ -1207,6 +1261,8 @@ Probe 기준으로 환산하면 각 임계값이 무엇을 의미하는지 분�
 | Fast Burn (BR 13.4) | 1시간 60 샘플 중 13.4% 실패 → **약 8분 중단** |
 | Slow Burn (BR 5.6) | 6시간 360 샘플 중 5.6% 실패 → **약 20분 중단** |
 | Trend (BR 1.0) | 3일 4,320 샘플 중 1% 실패 → **약 43분 중단** |
+
+Workbook은 이 값들을 "reasonable starting numbers"라고 명시한다. 즉 고정된 정답이 아니라 출발점이며, 4주 관측에서 오탐이 잦으면 예산 소모 비율을 올려 임계값을 완화한다.
 
 ### 8.4 저트래픽에서 Burn Rate 경보의 함정
 
@@ -1264,6 +1320,8 @@ V1의 목적은 시장 검증이다. 기능 배포를 동결하면 검증 자체
 | **100% 초과** | 원인을 분류해 **V1 해결 가능 / 불가능**을 판정한다. 가능한 것은 즉시 착수하고, 불가능한 것은 V2 요구사항으로 승격해 문서화한다. 기능 배포는 동결하지 않는다 |
 
 100% 초과 시의 핵심은 동결이 아니라 **분류와 승격**이다. "단일 EC2의 메모리 부족으로 예산을 다 썼다"는 기록이 V2에서 컴포넌트를 분리하는 가장 강한 근거가 된다.
+
+---
 
 ## 9. 측정 구현
 
@@ -1336,7 +1394,7 @@ CloudWatch Agent ───────────→ CloudWatch Metrics ──�
 
 SLI 계산에 필요한 필드만 JSON으로 남기는 전용 로그를 추가한다.
 
-```nginx
+```
 log_format slo escape=json
   '{'
     '"ts":"$time_iso8601",'
@@ -1356,10 +1414,10 @@ access_log /var/log/nginx/slo.log slo;
 
 백엔드로 요청 ID를 넘겨 애플리케이션 로그와 연결한다.
 
-```nginx
+```
 location /api/ {
     proxy_set_header X-Request-Id $request_id;
-    proxy_pass http://127.0.0.1:8080;
+    proxy_pass <http://127.0.0.1:8080>;
 }
 ```
 
@@ -1377,7 +1435,7 @@ location /api/ {
 
 ### 9.4 Next.js 헬스 엔드포인트
 
-```ts
+```tsx
 // app/healthz/route.ts
 export const dynamic = "force-dynamic";
 
@@ -1445,23 +1503,26 @@ import time
 
 logger = logging.getLogger("slo")
 
-
 async def chat(request):
     started = time.perf_counter()
-    llm_started = None
     ttfb = None
+    llm_wait = None
 
-    async for chunk in stream_from_llm(request):
+    prompt = await build_prompt(request)
+    llm_started = time.perf_counter()
+
+    async for chunk in stream_from_llm(prompt):
         if ttfb is None:
             ttfb = time.perf_counter() - started
+            llm_wait = time.perf_counter() - llm_started
         yield chunk
 
     logger.info(json.dumps({
         "event": "ai_chat",
-        "ttfb_ms": round(ttfb * 1000) if ttfb else None,
+        "ttfb_ms": round(ttfb * 1000) if ttfb is not None else None,
+        "llm_wait_ms": round(llm_wait * 1000) if llm_wait is not None else None,
         "total_ms": round((time.perf_counter() - started) * 1000),
-        "llm_wait_ms": round((time.perf_counter() - llm_started) * 1000),
-        "status": "ok",
+        "status": "ok" if ttfb is not None else "empty",
     }))
 ```
 
@@ -1473,7 +1534,7 @@ llm_wait_ms  → 외부 LLM 구간 (Dependency SLI)
 ttfb_ms − llm_wait_ms → 우리 코드 구간
 ```
 
-지연이 나빠졌을 때 세 번째 값이 커졌다면 우리가 고칠 수 있고, `llm_wait_ms`만 커졌다면 외부 문제다.
+지연이 나빠졌을 때 세 번째 값이 커졌다면 우리가 고칠 수 있고, `llm_wait_ms`만 커졌다면 외부 문제다. 이 뺄셈이 성립하려면 `llm_wait`를 마지막이 아니라 **첫 토큰이 도착한 시점에** 기록해야 한다. 스트리밍 응답에서는 전체 생성 시간이 첫 토큰 대기 시간보다 훨씬 길기 때문에, 루프가 끝난 뒤에 재면 `ttfb_ms`보다 큰 값이 나와 뺄셈이 음수가 된다.
 
 추천 경로도 같은 방식으로 남긴다.
 
@@ -1595,6 +1656,9 @@ aws cloudwatch put-metric-data \
 
 `t3.medium`은 2 vCPU에 baseline 20%, 즉 지속 가능한 성능이 `0.4 vCPU`다. Credit은 시간당 24개 적립되고 최대 576개(24시간분)까지 쌓인다.
 
+> 근거: [AWS — Burstable performance instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances.html). `t3.medium` 항목의 baseline utilization per vCPU 20%, CPU credits earned per hour 24, maximum earned credits 576.
+> 
+
 ```
 2 vCPU를 100% 사용할 때
 소모: 2 credits/분
@@ -1706,7 +1770,7 @@ aws ssm send-command \
   --targets "Key=instanceids,Values=${INSTANCE_ID}" \
   --parameters "commands=[\"cd /srv/needu && docker compose pull ${SERVICE} && docker compose up -d ${SERVICE}\"]"
 
-until curl -sf --max-time 3 "https://needu.com${HEALTH_PATH}" > /dev/null; do
+until curl -sf --max-time 3 "<https://needu.com$>{HEALTH_PATH}" > /dev/null; do
   sleep 2
 done
 
@@ -1765,7 +1829,10 @@ Nginx SLO 로그 용량
 | CloudWatch 커스텀 메트릭 | 8개 | **$0** (프리 티어 10개 이내) |
 | CloudWatch Logs 수집·보관 | 약 45 MB | **$0** (프리 티어 5 GB 이내) |
 | CloudWatch 경보 | 12개 | 약 **$0.20** (10개 무료) |
-| **합계** | | **약 $2.20** |
+| **합계** |  | **약 $2.20** |
+
+> 근거: [CloudWatch 요금](https://aws.amazon.com/cloudwatch/pricing/) (커스텀 메트릭 10개, 경보 10개, 로그 수집 5 GB 영구 프리 티어), [Route 53 요금](https://aws.amazon.com/route53/pricing/) (AWS 엔드포인트 대상 기본 헬스 체크 50개 무료, HTTPS 등 옵션 기능은 체크당 $1.00). 요금은 리전과 시점에 따라 달라지므로 실제 청구서로 확인한다.
+> 
 
 커스텀 메트릭 8개는 다음과 같다. 9.7에서 컨테이너별 값을 최댓값 하나로 줄인 이유가 이 한도 안에 들어가기 위해서다.
 
@@ -1806,9 +1873,9 @@ MemoryPercentMax, RestartCountTotal, DowntimeSeconds
 
 | 경보 | 조건 | 긴급도 |
 | --- | --- | --- |
-| SLO Fast Burn | Probe 1시간 Burn Rate > 13.4 | 즉시 |
-| SLO Slow Burn | Probe 6시간 Burn Rate > 5.6 | 즉시 |
-| SLO Trend | 3일 Burn Rate > 1.0 | 일간 |
+| SLO Fast Burn | Probe Burn Rate > 13.4 (1시간 **AND** 5분) | 즉시 |
+| SLO Slow Burn | Probe Burn Rate > 5.6 (6시간 **AND** 30분) | 즉시 |
+| SLO Trend | Burn Rate > 1.0 (3일 **AND** 6시간) | 일간 |
 | 계산형 헬스 체크 실패 | 연속 2회 (60초) | 즉시 |
 | 추천 경로 실패 | `RecommendationPathHealthy` < 1, 결측은 `breaching` | 즉시 |
 | **OOM 발생** | `OOMKillCount` ≥ 1 | 즉시 |
@@ -1823,6 +1890,8 @@ MemoryPercentMax, RestartCountTotal, DowntimeSeconds
 
 마지막 항목이 SLI의 공백을 메운다. 5.1에서 `4xx`를 성공으로 처리하기로 했으므로, API 스펙이 바뀌어 클라이언트가 전부 `400`을 받는 상황은 SLO를 깨뜨리지 않는다. 사용자에게는 완전한 장애인데 지표는 정상이다.
 
+---
+
 ## 10. 운영 프로세스
 
 ### 10.1 리뷰 주기
@@ -1833,23 +1902,13 @@ MemoryPercentMax, RestartCountTotal, DowntimeSeconds
 | **주간** | Error Budget 소모 추이, 소모 원인 8.2 분류, **영향받은 고유 사용자 수** |
 | **28일** | SLO 달성 여부, 목표 재조정 필요성, V2 인계 항목 갱신 |
 
-주간 리뷰는 15분 이내로 끝나야 한다. 확인할 것은 네 가지다.
+주간 리뷰는 15분 이내로 끝나야 한다. 확인할 것은 3 가지다.
 
 ```
 1. Error Budget 잔량이 정상 구간(8.6)인가
 2. 메모리 관련 경보가 있었는가 (OOM, 스왑, 재시작)
 3. 소모 원인 중 V1에서 고칠 수 있는 것이 있는가
-4. 이번 주 장애가 몇 명에게 닿았는가
-```
 
-**네 번째 항목이 4.3에서 도출한 것이다.** 요청 기반 SLI만 보면 실패 288건이 0.35%로 작아 보이지만, 그것이 주 1~2회 방문하는 사용자 14명의 유일한 세션이었다면 주간 활성 사용자의 3.1%가 실패를 겪은 것이다.
-
-고유 사용자 수는 Spring Boot 로그에 `userId`를 남겨 집계한다. 9.3에서 Nginx가 넘기는 `X-Request-Id`로 Nginx 로그와 연결하면 실패한 요청의 사용자를 역추적할 수 있다.
-
-```
-fields @timestamp, userId
-| filter status >= 500
-| stats count_distinct(userId) as affected_users
 ```
 
 ### 10.2 SLO 위반 시 절차
@@ -1923,6 +1982,8 @@ SLO를 정했다고 바로 경보를 강하게 걸면 오탐에 파묻힌다. �
 
 3주차에 Next.js 렌더링 방식을 확인하는 이유는 5.7의 지연 예산이 SSR을 전제로 하기 때문이다. 클라이언트 렌더링 비중이 높으면 페이지 응답 목표 800ms가 지나치게 느슨해진다.
 
+---
+
 ## 11. V1 SLO의 한계
 
 한계를 적어두지 않으면 지표를 실제보다 신뢰하게 된다.
@@ -1957,136 +2018,9 @@ SLO를 정했다고 바로 경보를 강하게 걸면 오탐에 파묻힌다. �
 
 **외부 의존성을 제어할 수 없다.** 외부 LLM, Embedding, 카카오 API의 장애는 8.5의 Dependency SLI로 기록만 가능하다.
 
-## 12. V2 인계
+---
 
-### 12.1 V1 측정값이 V2 결정에 쓰이는 방식
-
-| V1 측정값 | V2에서의 용도 |
-| --- | --- |
-| 프로세스별 실제 가용성 (3.4) | V2 Task 수와 배치 결정의 기준선 |
-| 컴포넌트별 실제 메모리 사용량 (9.7) | Fargate Task의 CPU·메모리 사양 산정 |
-| 서비스별 배포 중단 실측 (9.10) | 어느 서비스를 먼저 무중단화할지 |
-| 페이지·API 지연 분포 | Frontend·Backend Task 사양 산정 |
-| `pgvector_ms` 분포 (9.6) | RDS PostgreSQL 인스턴스 클래스 선정 |
-| `llm_wait_ms` 분포 (9.6) | 자체 GPU(Runpod + vLLM) 전환 판단 |
-| 5xx 원인 분포 | V2에서 우선 제거할 실패 모드 |
-| 시간대별 요청 분포 (6.1) | Auto Scaling 임계값과 최소 Task 수 |
-| Error Budget 소모 원인 (8.2) | V2 신뢰성 요구사항 우선순위 |
-
-### 12.2 SLI 데이터 소스의 전환
-
-SLI 정의는 유지하되 소스를 교체한다.
-
-| SLI | V1 소스 | V2 소스 |
-| --- | --- | --- |
-| 도달 가용성 | Route 53 계산형 헬스 체크 | ALB Target Health + Route 53 |
-| 페이지·API 성공률 | Nginx `upstream_addr` 구분 | ALB Target Group별 `HTTPCode_Target_5XX_Count` |
-| 지연 | Nginx `upstream_response_time` | CloudWatch `TargetResponseTime` |
-| 추천 경로 | 인스턴스 내부 cron | AI Target Group의 Target Health |
-| 컴포넌트 자원 | CloudWatch Agent + cron | ECS Container Insights |
-
-V2에서는 Target Group이 컴포넌트 경계와 일치하므로 **V1에서 `upstream_addr`로 수동 구분하던 것이 ALB 메트릭에서 자동으로 나뉜다.** 9.3에서 `upstream_addr`를 남긴 것이 V2로 자연스럽게 이어진다.
-
-`HTTPCode_ELB_5XX_Count`를 따로 보는 것도 중요하다. 이 값은 ALB가 정상 Target을 찾지 못했을 때 증가하므로 애플리케이션 오류와 인프라 오류를 구분할 수 있다. V1에서는 이 구분이 불가능했다.
-
-9.1에서 미룬 관측 스택 문제도 해결된다. 컴포넌트가 Fargate로 나가면 인스턴스 메모리 경합이 사라지므로 Prometheus와 Grafana를 별도 Task나 관리형 서비스로 둘 수 있다.
-
-### 12.3 V2 목표의 구조적 상한
-
-V2 구조에서 가용성 목표를 얼마까지 올릴 수 있는지 3.4와 같은 방법으로 계산한다.
-
-[V2 아키텍처 설계](V2-Architecture)의 계획 구성은 다음과 같다.
-
-```
-ALB
-├── Frontend  ECS Fargate  1 Task
-├── Backend   ECS Fargate  최소 2 Tasks
-└── AI        ECS Fargate  최소 2 Tasks
-
-RDS MySQL       Single-AZ
-RDS PostgreSQL  Single-AZ
-```
-
-컴포넌트별 가용성 가정은 다음과 같다. SLA가 있는 것은 SLA를, 없는 것은 3.4와 같은 방식의 가정값을 쓴다.
-
-| 컴포넌트 | 가용성 | 출처 |
-| --- | --- | --- |
-| ALB | 99.99% | ELB SLA |
-| Fargate Service (2 Tasks 이상) | 99.99% | 가정 (다중화) |
-| Fargate Service (1 Task) | 99.90% | 가정 (단일 Task, 교체에 1~2분) |
-| RDS Multi-AZ | 99.95% | RDS SLA |
-| RDS Single-AZ | 99.50% | Multi-AZ SLA 대상이 아니므로 단일 인스턴스 수준을 대용값으로 사용 |
-
-선물 추천 CUJ는 V2에서도 가장 긴 체인이며, Spring Boot가 사용자 정보를 MySQL에서 읽으므로 **데이터베이스 두 개가 모두 직렬로 걸린다.**
-
-```
-ALB → Frontend → Backend → AI → RDS PostgreSQL
-                    └──────────→ RDS MySQL
-```
-
-| 구성 | 추천 경로 상한 | 99% 달성 |
-| --- | --- | --- |
-| **Frontend 1 Task + RDS 2× Single-AZ** (현재 계획) | **98.87%** | **불가** |
-| Frontend 2 Tasks + RDS 2× Single-AZ | 98.96% | 불가 |
-| Frontend 2 Tasks + RDS 2× Multi-AZ | 99.86% | 가능 |
-
-```
-현재 계획
-0.9999 × 0.999 × 0.9999 × 0.9999 × 0.995 × 0.995
-= 0.98874
-= 98.87%
-
-Frontend 2 Tasks + Multi-AZ 2개
-0.9999 × 0.9999 × 0.9999 × 0.9999 × 0.9995 × 0.9995
-= 0.99860
-= 99.86%
-```
-
-**이 계산에서 나오는 결론이 V2로 넘길 가장 중요한 항목이다.** V2 문서는 가용성 목표를 99% 이상으로 두었는데, 현재 계획 구성의 추천 경로 상한은 98.87%다. Single-AZ RDS 두 개가 직렬로 걸리면서 각각 0.5%p씩 깎아내기 때문이다.
-
-목표를 지키려면 셋 중 하나를 선택해야 한다.
-
-```
-1. RDS를 Multi-AZ로 전환한다
-   → 추천 경로 99.77% 이상 확보, 비용 약 2배
-
-2. 추천 경로에서 MySQL 의존을 제거한다
-   → 사용자 정보를 캐시하거나 AI 서비스에 복제
-   → 직렬 DB가 하나로 줄어 99.37%
-
-3. 추천 경로만 별도 SLO를 둔다
-   → 전체 99%, 추천 98.5% 같은 식으로 분리
-```
-
-Frontend를 1 Task로 두는 것도 함께 검토해야 한다. 2 Tasks로 올리면 체인이 0.09%p 개선되는데, 이는 28일 기준 약 36분에 해당한다.
-
-이 판단은 V1에서 측정한 실제 프로세스 가용성이 쌓인 뒤에 하는 것이 정확하다. 위 표의 Fargate 가정값(99.99% / 99.90%)을 V1 실측값으로 대체하면 상한이 달라질 수 있다.
-
-### 12.4 도입 체크리스트
-
-| 항목 | 상태 |
-| --- | --- |
-| Nginx `slo` 로그 포맷 적용, `$upstream_addr` 포함 (9.3) | ☐ |
-| Nginx 헬스 경로 2개에 `access_log off` 설정 (5.2) | ☐ |
-| `X-Request-Id` 백엔드 전달 설정 | ☐ |
-| Next.js `/healthz` 라우트 추가, `force-dynamic` 확인 (9.4) | ☐ |
-| Spring Boot readiness 그룹에 `db` 포함 (9.5) | ☐ |
-| FastAPI 구조화 로그 추가 (9.6) | ☐ |
-| **컨테이너 `mem_limit`과 JVM `MaxRAMPercentage` 설정 (3.5)** | ☐ |
-| **Redis `maxmemory` + 축출 정책 설정 (3.5)** | ☐ |
-| Route 53 자식 헬스 체크 2개 + 계산형 체크 생성 (5.2) | ☐ |
-| 추천 경로 내부 cron probe 등록 (5.3) | ☐ |
-| CloudWatch Agent 설치 (메모리, 스왑, 디스크, 로그) (9.7) | ☐ |
-| OOM 지표 필터 등록 (9.7) | ☐ |
-| 컨테이너 재시작 감시 cron 등록 (9.7) | ☐ |
-| 배포 워크플로에 서비스별 중단 시간 측정 추가 (9.10) | ☐ |
-| TLS 만료 감시 cron 등록 (9.10) | ☐ |
-| 대시보드 구성 (9.12) | ☐ |
-| 경보 14종 등록 및 SNS 연결 (9.13) | ☐ |
-| 4주 관측 기간 진행 (10.4) | ☐ |
-| SLO-7 AI 목표값 확정, 페이지 지연 목표 재조정 | ☐ |
-
-## 13. 요약
+## 12. 요약
 
 | SLO | 목표 | 28일 Error Budget |
 | --- | --- | --- |
@@ -2107,3 +2041,19 @@ Frontend를 1 Task로 두는 것도 함께 검토해야 한다. 2 Tasks로 올�
 **메모리를 최우선 위험으로 둔 이유** — 4 GiB에 데이터베이스 2종과 애플리케이션 3종이 올라가 기본 설정으로 74%를 쓴다. 프로세스 하나가 28일에 40분 이상 죽으면 6개 직렬 체인이 99.0%를 지킬 수 없는데, 프로세스가 죽는 가장 큰 원인이 OOM이다. 이 제약은 관측 스택을 인스턴스에 올릴 수 없다는 결론까지 이어진다.
 
 **Probe와 요청 기반 SLI를 함께 쓰는 이유** — Nginx 로그는 인스턴스가 죽은 구간을 볼 수 없고, 요청 기반 SLI는 트래픽이 없는 시간대의 중단을 놓친다. 여기에 WAU 400~500명이 주 1~2회만 방문한다는 점을 더하면, 같은 30분 장애가 요청 기준 0.35%와 사용자 기준 3.1%로 9배 다르게 보인다. 그래서 사용자 단위 영향은 주간 리뷰에서 따로 기록한다.
+
+---
+
+## 13. 참고 자료
+
+이 문서의 숫자 중 **외부에서 가져온 것**은 아래가 전부다. 나머지는 여기서 계산했거나 할당한 값이다.
+
+| 숫자 | 쓰인 곳 | 출처 |
+| --- | --- | --- |
+| 응답 시간 3구간 (0.1초 · **1초** · 10초) | 5.7 지연 목표의 출발점 | [Nielsen Norman Group — Response Times: The 3 Important Limits](https://www.nngroup.com/articles/response-times-3-important-limits/) |
+| 국내 모바일 ping 중앙값 약 69ms | 5.7 클라이언트 네트워크 200ms | [SpeedGEO — Republic of Korea](https://www.speedgeo.net/statistics/the-republic-of-korea) |
+| 예산 소모 **2% / 1시간**, **5% / 6시간**, **10% / 3일**, 짧은 구간 = 긴 구간의 1/12 | 8.3 Burn Rate 경보 | [Google SRE Workbook — Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) |
+| EC2 Instance-Level SLA **99.5%**, Region-Level 99.99% | 3.3 가용성 상한, 7.2 목표 도출 | [Amazon Compute SLA](https://aws.amazon.com/compute/sla/) |
+| `t3.medium` baseline **20%**, Credit 시간당 24개 · 최대 576개 | 6.1 CPU 여력, 5.7 Nginx 여유 | [AWS — Burstable performance instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances.html) |
+| CloudWatch 프리 티어 (메트릭 10 · 경보 10 · 로그 5 GB) | 9.11 관측 비용 | [CloudWatch 요금](https://aws.amazon.com/cloudwatch/pricing/) |
+| Route 53 헬스 체크 (AWS 엔드포인트 50개 무료, 옵션 기능 유료) | 9.11 관측 비용 | [Route 53 요금](https://aws.amazon.com/route53/pricing/) |
