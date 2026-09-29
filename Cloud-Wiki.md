@@ -18,6 +18,6 @@ M3 - [Docker Compose 기반 CI CD 파이프라인 구성](https://github.com/100
 
 M5 - [SLI/SLO 설계 및 문서화](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M5-%E2%80%90-SLI-SLO-%EC%84%A4%EA%B3%84-%EB%B0%8F-%EB%AC%B8%EC%84%9C%ED%99%94)
 
-M6 - [배포 검증 및 롤백 프로세스 정립]()
+M6 - [배포 검증 및 롤백 프로세스 정립](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M6-%E2%80%90-%EB%B0%B0%ED%8F%AC-%EA%B2%80%EC%A6%9D-%EB%B0%8F-%EB%A1%A4%EB%B0%B1-%ED%94%84%EB%A1%9C%EC%84%B8%EC%8A%A4-%EC%A0%95%EB%A6%BD)
 
 M8 - [부하 테스트 시나리오 설계 및 구현]()
