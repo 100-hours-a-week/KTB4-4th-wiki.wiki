@@ -20,4 +20,6 @@ M5 - [SLI/SLO 설계 및 문서화](https://github.com/100-hours-a-week/KTB4-4th
 
 M6 - [배포 검증 및 롤백 프로세스 정립](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M6-%E2%80%90-%EB%B0%B0%ED%8F%AC-%EA%B2%80%EC%A6%9D-%EB%B0%8F-%EB%A1%A4%EB%B0%B1-%ED%94%84%EB%A1%9C%EC%84%B8%EC%8A%A4-%EC%A0%95%EB%A6%BD)
 
+M7 - [장애 알림 시스템 구축](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M7-%E2%80%90-%EC%9E%A5%EC%95%A0-%EC%95%8C%EB%A6%BC-%EC%8B%9C%EC%8A%A4%ED%85%9C-%EA%B5%AC%EC%B6%95)
+
 M8 - [부하 테스트 시나리오 설계 및 구현]()
