@@ -720,4 +720,4 @@ Evaluation Window
 28-day Rolling Window
 ```
 
-이후 k6 부하 테스트를 통해 **Need U V1이 위 SLO를 실제로 만족하는지, 어느 RPS부터 SLO를 위반하는지, 그때 어떤 자원이 병목이 되는지**를 검증한다.
+이후 부하 테스트를 통해 **Need U V1이 위 SLO를 실제로 만족하는지, 어느 RPS부터 SLO를 위반하는지, 그때 어떤 자원이 병목이 되는지**를 검증한다.
