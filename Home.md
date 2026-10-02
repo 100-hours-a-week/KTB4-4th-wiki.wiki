@@ -73,7 +73,8 @@
 <img width="800" height="800" alt="v1-as-is (1)" src="https://github.com/user-attachments/assets/856d7225-f899-4cad-8e16-687fff92f765" />
 
 
-
+## 시연영상
+- [🔗 NeedU V1 시연영상](https://drive.google.com/file/d/1z1JD6FLohYErLly7L26g3L1l_4UT8N6A/view?usp=sharing)
 
 <br>
 
