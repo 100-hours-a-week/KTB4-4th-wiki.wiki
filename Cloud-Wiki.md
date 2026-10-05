@@ -23,3 +23,7 @@ M6 - [배포 검증 및 롤백 프로세스 정립](https://github.com/100-hours
 M7 - [장애 알림 시스템 구축](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M7-%E2%80%90-%EC%9E%A5%EC%95%A0-%EC%95%8C%EB%A6%BC-%EC%8B%9C%EC%8A%A4%ED%85%9C-%EA%B5%AC%EC%B6%95)
 
 M8 - [부하 테스트 시나리오 설계 및 구현](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/%EB%B6%80%ED%95%98-%ED%85%8C%EC%8A%A4%ED%8A%B8-%EC%8B%9C%EB%82%98%EB%A6%AC%EC%98%A4-%EC%84%A4%EA%B3%84-%EB%B0%8F-%EA%B5%AC%ED%98%84)
+
+M11 - [배포 이후 이슈 리포트 작성]()
+
+M12 - [병목 지점 분석 및 비용 예측]()
