@@ -29,3 +29,5 @@ M8 - [부하 테스트 시나리오 설계 및 구현](https://github.com/100-ho
 M11 - [배포 이후 이슈 리포트 작성](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/%EB%B0%B0%ED%8F%AC-%EC%9D%B4%ED%9B%84-%EC%9D%B4%EC%8A%88-%EB%A6%AC%ED%8F%AC%ED%8A%B8-%EC%9E%91%EC%84%B1)
 
 M12 - [병목 지점 분석 및 비용 예측](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/%EB%B3%91%EB%AA%A9-%EC%A7%80%EC%A0%90-%EB%B6%84%EC%84%9D-%EB%B0%8F-%EB%B9%84%EC%9A%A9-%EC%98%88%EC%B8%A1)
+
+M15 - [IaC 업데이트 및 확장된 인프라 구조 문서화]()
