@@ -30,4 +30,6 @@ M11 - [배포 이후 이슈 리포트 작성](https://github.com/100-hours-a-wee
 
 M12 - [병목 지점 분석 및 비용 예측](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/%EB%B3%91%EB%AA%A9-%EC%A7%80%EC%A0%90-%EB%B6%84%EC%84%9D-%EB%B0%8F-%EB%B9%84%EC%9A%A9-%EC%98%88%EC%B8%A1)
 
+### v2: 확장 가능한 클라우드 아키텍처
+
 M15 - [IaC 업데이트 및 확장된 인프라 구조 문서화]()
