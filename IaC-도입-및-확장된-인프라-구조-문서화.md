@@ -1,5 +1,3 @@
-# NeedU V2 Terraform IaC 설계
-
 ## 1. 개요
 
 NeedU V2부터 AWS 인프라를 Terraform 기반 IaC(Infrastructure as Code)로 관리한다.
