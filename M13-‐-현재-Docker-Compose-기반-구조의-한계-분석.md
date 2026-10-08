@@ -236,9 +236,9 @@ GitHub Actions 실행 기록을 기준으로 확인한 CD 소요 시간은 다�
 
 **실행 기록**
 
-- Frontend: Frontend CD #14
-- Backend: [Backend CD #16](https://github.com/100-hours-a-week/KTB4-4th-BE/actions/runs/37186157500)
-- AI Server: [AI CD #9](https://github.com/100-hours-a-week/KTB4-4th-AI/actions/runs/36955467558)
+- Frontend: [Frontend CD](https://github.com/100-hours-a-week/KTB4-4th-FE/actions/runs/36817913188)
+- Backend: [Backend CD](https://github.com/100-hours-a-week/KTB4-4th-BE/actions/runs/37186157500)
+- AI Server: [AI CD](https://github.com/100-hours-a-week/KTB4-4th-AI/actions/runs/36955467558)
 
 위 값은 GitHub Actions 워크플로 시작부터 완료까지의 전체 실행 시간이다.
 
