@@ -1016,3 +1016,20 @@ Infrastructure 생성과 실제 Production 전환은 분리한다.
 - `shared` 변경은 `dev`/`prod`보다 먼저 적용하고, `bootstrap`은 Cloud 팀이 로컬에서 적용한다.
 
 ---
+
+## 29. 참고 자료
+
+- Terraform data sources  
+  https://developer.hashicorp.com/terraform/language/data-sources
+
+- Terraform S3 backend  
+  https://developer.hashicorp.com/terraform/language/backend/s3
+
+- Terraform lifecycle  
+  https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle
+
+- Amazon ECS CloudWatch 지표 (Service Connect)  
+  https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html
+
+- ACM DNS 검증  
+  https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html
