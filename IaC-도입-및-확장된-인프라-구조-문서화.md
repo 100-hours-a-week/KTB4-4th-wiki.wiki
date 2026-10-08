@@ -1,118 +1,288 @@
+# NeedU V2 Terraform IaC 설계
+
 ## 1. 개요
 
-V2부터 AWS 인프라를 **Terraform 기반 IaC(Infrastructure as Code)** 로 관리한다.
+NeedU V2부터 AWS 인프라를 Terraform 기반 IaC(Infrastructure as Code)로 관리한다.
 
-V1은 EC2 + Docker Compose 중심이었지만, V2에서는 ECS Fargate, ALB, RDS, ElastiCache 등 관리 대상이 늘어나고 Dev / Prod 환경이 분리된다.
+V1은 단일 EC2에서 Docker Compose로 Frontend, Backend, AI Server를 운영하고, MySQL과 PostgreSQL을 EC2에 직접 설치하는 구조였다.
 
-이에 따라 다음을 목표로 한다.
+V2에서는 ECS Fargate, ALB, RDS, ElastiCache 등 관리 대상이 증가하고, 개발·검증·운영 환경을 분리한다.
+
+이에 따라 Terraform을 도입하여 다음을 목표로 한다.
 
 - AWS 인프라 구성을 코드로 관리하고 변경 이력을 Git에 남긴다.
-- Dev / Prod 구성 차이를 최소화하고 반복 재현 가능하게 한다.
-- 환경별 리소스와 권한을 격리한다.
+- 환경별 목적에 맞는 인프라를 구성한다.
+- 공통 리소스는 재사용 가능한 Terraform Module로 관리한다.
+- Dev, Staging, Prod의 리소스와 접근 권한을 격리한다.
+- Staging에서 Prod와 동일한 조건으로 배포 및 데이터 이전을 검증한다.
 - AWS Console을 통한 수동 변경을 최소화한다.
+- Terraform은 인프라 구조를 관리하고, CD는 애플리케이션 버전을 관리한다.
 
-> **Terraform은 인프라의 구조를 관리하고, CD는 애플리케이션 버전을 관리한다.**
+### 1.1 환경별 목적
+
+NeedU V2에서는 Dev, Staging, Prod를 단순히 이름만 다른 동일한 환경으로 구성하지 않는다.
+
+각 환경의 목적에 따라 리소스 사양, 배포 정책, 데이터, 운영 기능을 다르게 구성한다.
+
+| 구분 | Dev | Staging | Prod |
+|---|---|---|---|
+| 목적 | 개발 및 통합 테스트 | 운영 배포 및 DB Migration 리허설 | 실제 사용자 서비스 |
+| 주요 사용자 | 개발팀 | 개발팀·Cloud팀 | 실제 사용자 |
+| 인프라 구성 | 경량 V2 환경 | Prod와 동등한 환경 | 운영 기준 환경 |
+| 애플리케이션 | 개발 버전 | 배포 후보 버전 | 승인된 운영 버전 |
+| 데이터 | 테스트 데이터 | 운영 데이터의 검증용 복제본 | 실제 운영 데이터 |
+| 배포 | 자동 | 수동 승인 | 수동 승인 |
+| 상시 운영 | O | 필요 시 생성·삭제 | O |
+| 데이터 보호 | 개발 기준 | 검증 기준 | 운영 기준 |
+
+### 1.2 Dev 환경
+
+Dev는 개발 중인 기능을 실제 V2 인프라에서 통합 검증하기 위한 환경이다.
+
+Frontend, Backend, AI Server가 각각 ECS Service로 실행되며, ALB, Service Connect, RDS, ElastiCache를 사용한다.
+
+단, Dev는 운영 환경과 동일한 처리량이나 가용성을 보장하는 것이 목적이 아니다.
+
+따라서 다음과 같이 경량화한다.
+
+- ECS Service별 기본 Task 수 1개
+- Auto Scaling 기본 비활성화
+- RDS 소형 인스턴스 사용
+- ElastiCache 소형 구성
+- CloudWatch 로그 보존 기간 단축
+- 운영 데이터 대신 테스트 데이터 사용
+- GitHub Actions를 통한 자동 배포
+
+Dev에서 검증하는 항목은 다음과 같다.
+
+- FE → BE API 통신
+- BE → AI Service Connect 통신
+- ECS → RDS 연결
+- ECS → ElastiCache 연결
+- Redis 기반 공유 상태 및 Pub/Sub
+- AI Catalog Sync / Import
+- Parameter Store 환경변수 주입
+- 서비스 간 통합 기능
+- 필요 시 다중 Task 동작
+
+Dev는 Prod와 동일한 AWS 서비스를 일부 사용하지만, 리소스 규모와 운영 정책은 다르다.
+
+### 1.3 Staging 환경
+
+Staging은 Prod 배포 전에 운영 환경과 동일한 조건에서 변경 사항을 검증하는 환경이다.
+
+Dev와 달리 Staging은 Prod의 인프라 구조와 주요 설정을 동일하게 구성한다.
+
+특히 V1 → V2 전환 과정에서는 실제 운영 데이터 이전 절차를 사전에 검증하는 역할을 수행한다.
+
+Staging에서 검증하는 항목은 다음과 같다.
+
+- Prod와 동일한 ECS Service 구성
+- Prod와 동일한 Task 수 및 리소스 사양
+- Prod와 동일한 ALB Routing
+- Prod와 동일한 Service Connect 구성
+- Prod와 동일한 RDS 엔진·버전·사양
+- Prod와 동일한 ElastiCache 구성
+- AI Catalog Batch 실행
+- V1 → V2 DB Migration
+- 데이터 정합성
+- 실제 배포 절차
+- Rolling Deployment
+- 서비스 간 E2E 동작
+- 장애 및 Rollback 절차
+
+Staging은 Prod와 동일한 Terraform Module 및 설정을 기반으로 생성한다.
+
+다만 운영 데이터 보호와 환경 격리를 위해 다음 항목은 분리한다.
+
+- 도메인
+- 데이터베이스 및 데이터
+- IAM Role
+- Parameter Store
+- Security Group
+- S3 Bucket
+- CloudWatch Log Group
+- 삭제 보호 정책
+
+Staging은 상시 운영하지 않고, 배포 검증이나 Migration 리허설이 필요할 때 Terraform으로 생성한다.
+
+검증 완료 후 로그와 필요한 Snapshot을 보존하고 리소스를 삭제한다.
+
+### 1.4 Prod 환경
+
+Prod는 실제 사용자가 접근하는 운영 환경이다.
+
+가용성, 데이터 보호, 보안, 모니터링을 우선한다.
+
+- FE / BE / AI 최소 2 Task
+- ECS Service Auto Scaling
+- RDS 백업 및 삭제 보호
+- 운영용 ElastiCache
+- CloudWatch Alarm
+- 승인 기반 배포
+- 운영 데이터 보호
+- Rollback 절차
+- 운영용 IAM 최소 권한
+
+### 1.5 환경별 코드 관리 원칙
+
+Dev, Staging, Prod는 별도의 애플리케이션 프로젝트를 만들지 않는다.
+
+Frontend, Backend, AI Server는 각각 동일한 코드베이스를 사용한다.
+
+환경에 따라 배포하는 이미지 버전과 설정값이 달라진다.
+
+```text
+Frontend Repository
+Backend Repository
+AI Repository
+        │
+        ▼
+GitHub Actions CI
+        │
+        ▼
+ECR
+        │
+        ├── Dev
+        │    └── 개발 중인 Image
+        │
+        ├── Staging
+        │    └── Prod 배포 후보 Image
+        │
+        └── Prod
+             └── Staging에서 검증한 동일 Image
+```
+
+Staging에서 검증한 이미지의 Git SHA 또는 Image Digest를 Prod 배포에 그대로 사용한다.
+
+인프라 코드 역시 공통 Module을 재사용하지만 환경별 Root Module은 목적에 따라 다르게 구성할 수 있다.
+
+특히 Staging과 Prod는 동일한 인프라 구성을 재현할 수 있도록 공통 구성을 사용한다.
 
 ---
 
 ## 2. 핵심 결정 사항
 
 | 영역 | 결정 |
-| --- | --- |
+|---|---|
+| IaC 도구 | Terraform |
 | Terraform 저장소 | Cloud 저장소 |
-| Terraform 구성 단위 | `bootstrap` / `shared` / `dev` / `prod` 4개 State |
-| Task Definition | Terraform에서 관리 |
-| 기존 VPC / IGW / Hosted Zone | Terraform `data`로 참조 |
-| Dev·Prod 공용 리소스 | `shared` State에서 관리 (ECR, CI Role, FE 공통 Parameter) |
-| Terraform 운영 기반 | `bootstrap` State에서 관리 (State Bucket, Terraform Role) |
-| Subnet / Route Table | Dev / Prod 각각 Terraform으로 생성 |
-| ECS Cluster | `needu-{env}-cluster` |
-| 리소스 이름 규칙 | `needu-{env}-{role}` |
-| 설정값 저장 | 비밀·비밀이 아닌 환경별 값 모두 Parameter Store 사용 |
-| Parameter Store 값 | Terraform은 이름·권한 관리, 실제 값은 사람이 입력 |
-| FE 빌드 공통값 | `/needu/common/frontend-build/` (`shared`) |
-| 상품 동기화 | AI Catalog Sync가 MySQL을 직접 읽어 수행 |
-| AI Catalog Batch | Sync / Import 두 개의 Task Definition으로 분리 |
-| Prod Task 수 | FE·BE·AI 최소 2 Task |
+| Terraform 구성 단위 | bootstrap / shared / dev / staging / prod |
+| Terraform State | 5개 |
+| 기존 VPC / IGW / Hosted Zone | Terraform data로 참조 |
+| 공용 리소스 | shared State |
+| Terraform 운영 기반 | bootstrap State |
+| Subnet / Route Table | 환경별 생성 |
+| ECS Cluster | needu-{env}-cluster |
+| 리소스 이름 | needu-{env}-{role} |
+| 설정값 저장 | Parameter Store |
+| Task Definition | Terraform에서 기본 정의 관리 |
+| ECR | 기존 Repository Import |
 | Redis | ElastiCache |
-| ALB | Dev / Prod 환경별 분리 |
-| 브라우저 `/api/*` 요청 | ALB Listener Rule을 통해 Backend로 전달 |
-| ECR | 기존 `need-u/*` 저장소를 `shared`로 Import 후 IMMUTABLE 적용 |
-| Terraform State | State별 전용 S3 Bucket, S3 Native Lock |
-| 적용 순서 | `bootstrap`(로컬) → `shared` → `dev` → `prod` |
-| Prod 초기 도메인 | `v2.needu.gift`에서 검증 후 `needu.gift` 전환 |
+| Dev | 경량 통합 테스트 환경 |
+| Staging | Prod 동등 배포·Migration 검증 환경 |
+| Prod | 실제 운영 환경 |
+| Staging / Prod 관계 | 동일한 인프라 구성 |
+| Dev / Prod 관계 | 공통 기술 스택, 다른 리소스 사양·운영 정책 |
+| State Backend | State별 S3 Bucket |
+| State Lock | S3 Native Lock |
+| Prod 초기 도메인 | v2.needu.gift |
+| Production 전환 | 검증 후 needu.gift 전환 |
 
 ---
 
 ## 3. 전체 인프라 구조
 
-```
-                         Internet
-                            │
-                     Internet Gateway (data)
-                            │
-VPC 10.0.0.0/16 (data, V1 VPC)
+```text
+Internet
+   │
+   ▼
+Internet Gateway (data)
+   │
+   ▼
+VPC 10.0.0.0/16 (data)
 │
-├── V1 Subnet 10.0.0.0/20
-│   └── 기존 V1 운영 환경
+├── V1
+│   └── 기존 EC2 운영 환경
 │
 ├── Dev (dev State)
-│   ├── Public Subnet A
+│   ├── Public Subnet A / C
 │   │   ├── ALB
-│   │   ├── Frontend ECS
-│   │   ├── Backend ECS
-│   │   ├── AI ECS
+│   │   ├── Frontend ECS Service
+│   │   ├── Backend ECS Service
+│   │   ├── AI ECS Service
 │   │   ├── AI Catalog Sync Task
 │   │   └── AI Catalog Import Task
 │   │
-│   ├── Public Subnet C
-│   │   └── ALB
+│   └── Private DB Subnet A / C
+│       ├── RDS MySQL
+│       ├── RDS PostgreSQL + pgvector
+│       └── ElastiCache Redis
+│
+├── Staging (staging State)
+│   ├── Public Subnet A / C
+│   │   ├── ALB
+│   │   ├── Frontend ECS Service
+│   │   ├── Backend ECS Service
+│   │   ├── AI ECS Service
+│   │   ├── AI Catalog Sync Task
+│   │   ├── AI Catalog Import Task
+│   │   └── Migration Task
 │   │
-│   ├── Private DB Subnet A
-│   │   ├── RDS MySQL
-│   │   ├── RDS PostgreSQL + pgvector
-│   │   └── ElastiCache
-│   │
-│   └── Private DB Subnet C
-│       └── DB Subnet Group
+│   └── Private DB Subnet A / C
+│       ├── RDS MySQL
+│       ├── RDS PostgreSQL + pgvector
+│       └── ElastiCache Redis
 │
 └── Prod (prod State)
-    ├── Public Subnet A
+    ├── Public Subnet A / C
     │   ├── ALB
-    │   ├── Frontend ECS
-    │   ├── Backend ECS
-    │   ├── AI ECS
+    │   ├── Frontend ECS Service
+    │   ├── Backend ECS Service
+    │   ├── AI ECS Service
     │   ├── AI Catalog Sync Task
     │   └── AI Catalog Import Task
     │
-    ├── Public Subnet C
-    │   └── ALB
-    │
-    ├── Private DB Subnet A
-    │   ├── RDS MySQL
-    │   ├── RDS PostgreSQL + pgvector
-    │   └── ElastiCache
-    │
-    └── Private DB Subnet C
-        └── DB Subnet Group
+    └── Private DB Subnet A / C
+        ├── RDS MySQL
+        ├── RDS PostgreSQL + pgvector
+        └── ElastiCache Redis
 
-공용 (shared State)
-├── ECR
-│   ├── need-u/frontend
-│   ├── need-u/backend
-│   └── need-u/ai
+Shared (shared State)
+├── ECR Frontend
+├── ECR Backend
+├── ECR AI
 ├── CI Role
-└── /needu/common/frontend-build/
+└── 공통 Frontend Build Parameters
 
-Terraform 운영 기반 (bootstrap State)
-├── Terraform State Bucket (bootstrap, shared, dev, prod)
-└── Terraform Role (Plan, Dev, Prod)
+Bootstrap (bootstrap State)
+├── Terraform State Bucket 5개
+└── Terraform IAM Roles
 
-참조만 (data)
-├── VPC, Internet Gateway
+Data 참조
+├── 기존 VPC
+├── Internet Gateway
 ├── Route 53 Hosted Zone
 └── GitHub OIDC Provider
 ```
+
+### 3.1 환경별 주요 차이
+
+| 항목 | Dev | Staging | Prod |
+|---|---|---|---|
+| ALB | 별도 ALB | Prod와 동일한 설정 | 기준 |
+| ECS FE | 1 Task | 2 Task | 2 Task |
+| ECS BE | 1 Task | 2 Task | 2 Task |
+| ECS AI | 1 Task | 2 Task | 2 Task |
+| Service Connect | 사용 | Prod 동일 | 사용 |
+| RDS | 소형 | Prod 동일 | 운영 사양 |
+| ElastiCache | 소형 | Prod 동일 | 운영 사양 |
+| Auto Scaling | 기본 OFF | Prod 동일 | ON |
+| AI Catalog | 테스트 실행 | Prod 동일 | 운영 실행 |
+| CloudWatch | 개발 기준 | Prod 동등 지표·경보 | 운영 기준 |
+| 배포 | 자동 | 승인 | 승인 |
+
+Prod와 Staging의 Task 수 및 사양은 V2 부하 테스트 결과에 따라 함께 변경한다.
 
 ---
 
@@ -121,31 +291,40 @@ Terraform 운영 기반 (bootstrap State)
 ### 4.1 리소스 분류
 
 | 구분 | 리소스 | State |
-| --- | --- | --- |
-| **환경별 생성·관리** | Subnet, Route Table, Security Group, ALB, Target Group, Listener, Listener Rule, ECS Cluster, ECS Service, Task Definition, Service Connect Namespace, Auto Scaling, RDS, DB Subnet Group, ElastiCache, AI Catalog S3, Task Role·Execution Role, CD Role, AI 팀원 S3 권한, 환경별 Parameter Store 이름, CloudWatch Log Group·Alarm, ACM Certificate, Route 53 Record | `dev` / `prod` |
-| **공용 생성·관리** | CI Role, `/needu/common/frontend-build/` Parameter 이름 | `shared` |
-| **공용 Import 후 관리** | ECR `need-u/frontend`, `need-u/backend`, `need-u/ai` | `shared` |
-| **Terraform 운영 기반** | Terraform State Bucket, Terraform Role (Plan·Dev·Prod) | `bootstrap` |
-| **`data`로 참조** | VPC, Internet Gateway, Route 53 Hosted Zone, GitHub OIDC Provider | 없음 |
-| **Terraform 외부 관리** | Parameter Store 실제 값 | 없음 |
-| **V1 유지** | V1 EC2, V1 Subnet, V1 CI/CD Role | 없음 |
+|---|---|---|
+| 환경별 관리 | Subnet, Route Table, Security Group | dev / staging / prod |
+| 환경별 관리 | ALB, Target Group, Listener | dev / staging / prod |
+| 환경별 관리 | ECS Cluster, Service, Task Definition | dev / staging / prod |
+| 환경별 관리 | Service Connect | dev / staging / prod |
+| 환경별 관리 | Auto Scaling | staging / prod |
+| 환경별 관리 | RDS, DB Subnet Group | dev / staging / prod |
+| 환경별 관리 | ElastiCache | dev / staging / prod |
+| 환경별 관리 | AI Catalog S3 | dev / staging / prod |
+| 환경별 관리 | IAM Task Role, Execution Role, CD Role | dev / staging / prod |
+| 환경별 관리 | Parameter Store 이름 | dev / staging / prod |
+| 환경별 관리 | CloudWatch Logs, Alarm | dev / staging / prod |
+| 환경별 관리 | ACM Certificate, Route 53 Record | dev / staging / prod |
+| 공용 관리 | CI Role, 공통 Parameter | shared |
+| Import 후 관리 | ECR 3개 | shared |
+| 운영 기반 | State Bucket, Terraform Role | bootstrap |
+| data 참조 | VPC, IGW, Hosted Zone, OIDC Provider | 없음 |
+| Terraform 외부 관리 | Parameter 실제 비밀 값 | 없음 |
 
-> 하나의 리소스는 **하나의 State에만** 기록한다. 같은 리소스를 두 State에서 관리하면 서로 다른 설정으로 같은 리소스를 바꾸려 하거나 "이미 존재" 오류가 발생한다.
+하나의 AWS 리소스는 하나의 Terraform State에서만 관리한다.
 
-### 4.2 기존 공용 리소스 (`data` 참조)
+### 4.2 기존 공용 리소스
 
-기존 VPC와 Internet Gateway, Route 53 Hosted Zone, GitHub OIDC Provider는 새로 생성하거나 Import하지 않고 `data`로 참조한다.
+기존 VPC, Internet Gateway, Route 53 Hosted Zone, GitHub OIDC Provider는 data source로 참조한다.
 
-- V1 운영 환경이 사용 중이므로 Terraform 변경 위험을 차단한다.
-- V1·Dev·Prod가 함께 사용하므로 특정 State가 소유하지 않도록 한다.
+V1 운영 환경에 영향을 주지 않기 위해 기존 리소스를 새로 생성하거나 변경하지 않는다.
 
 ```hcl
 data "aws_vpc" "main" {
-  id = "<existing-vpc-id>"
+  id = var.vpc_id
 }
 
 data "aws_internet_gateway" "main" {
-  internet_gateway_id = "<existing-internet-gateway-id>"
+  internet_gateway_id = var.internet_gateway_id
 }
 
 data "aws_route53_zone" "main" {
@@ -157,46 +336,44 @@ data "aws_iam_openid_connect_provider" "github" {
 }
 ```
 
-### 4.3 V2 공용 리소스 (`shared`)
+### 4.3 Shared State
 
-V2에서 새로 관리하는 리소스 중 Dev·Prod가 함께 사용하는 것은 `shared` State에서 관리한다.
+Shared State에서는 환경 간 공통으로 사용하는 리소스를 관리한다.
 
-| 리소스 | 함께 사용하는 이유 |
-| --- | --- |
-| ECR `need-u/*` | 이미지를 한 번 빌드해 Dev·Prod가 같은 저장소에서 사용 |
-| CI Role | `dev` push에서 이미지를 올리는 Role, 환경 구분 없음 |
-| `/needu/common/frontend-build/` | FE 빌드 공통값, 환경 구분 없음 |
+| 리소스 | 공용 관리 이유 |
+|---|---|
+| ECR | 동일 Image Repository 사용 |
+| CI Role | 이미지 빌드·Push는 환경과 독립적 |
+| FE 공통 Parameter | 빌드에 필요한 공통 설정 |
 
-특정 환경 State에서 관리하지 않고 공용 State로 분리하여 **소유권과 변경 관리**를 명확히 한다.
+Dev, Staging, Prod는 공용 리소스를 data source로 조회한다.
 
-Dev·Prod는 공용 리소스를 **이름으로 찾아 `data`로 읽기만** 한다. 다른 State 파일을 직접 읽는 방식(`terraform_remote_state`)은 State 구조에 의존하게 되므로 사용하지 않는다.
+### 4.4 Bootstrap State
 
-```hcl
-# environments/dev/main.tf
-data "aws_ecr_repository" "backend" {
-  name = "need-u/backend"
-}
-```
+Terraform 실행을 위해 먼저 필요한 리소스를 관리한다.
 
-### 4.4 Terraform 운영 기반 (`bootstrap`)
+- State Bucket 5개
+- Terraform Plan Role
+- Terraform Dev Role
+- Terraform Staging Role
+- Terraform Prod Role
 
-Terraform을 실행하기 위해 **먼저 존재해야 하는** 리소스는 `bootstrap`에서 관리한다.
-
-| 리소스 | `bootstrap`에 두는 이유 |
-| --- | --- |
-| Terraform State Bucket | 다른 State를 보관할 장소이므로 다른 State보다 먼저 있어야 함 |
-| Terraform Role (Plan·Dev·Prod) | Terraform 파이프라인이 이 Role로 AWS에 접근하므로 파이프라인보다 먼저 있어야 함 |
-
-`bootstrap`은 최초 구성 이후 변경이 드물고, Terraform Role 자체를 만들기 때문에 파이프라인이 아니라 **Cloud 팀이 로컬에서** 적용한다.
-
-`shared`는 운영 중에도 변경될 수 있으므로 `bootstrap`과 분리하여 파이프라인으로 적용한다.
+Bootstrap은 최초 구축 후 변경이 드물기 때문에 Cloud 팀이 별도로 관리한다.
 
 ---
 
 ## 5. Terraform 저장소 구조
 
-```
-<Cloud 저장소>/
+```text
+Cloud Repository/
+│
+├── .github/
+│   └── workflows/
+│       ├── terraform-pr.yml
+│       ├── terraform-dev.yml
+│       ├── terraform-staging.yml
+│       └── terraform-prod.yml
+│
 ├── modules/
 │   ├── network/
 │   ├── security-groups/
@@ -204,6 +381,7 @@ Terraform을 실행하기 위해 **먼저 존재해야 하는** 리소스는 `bo
 │   ├── ecs-cluster/
 │   ├── ecs-service/
 │   ├── ai-catalog/
+│   ├── migration-task/
 │   ├── rds/
 │   ├── elasticache/
 │   ├── ecr/
@@ -211,42 +389,110 @@ Terraform을 실행하기 위해 **먼저 존재해야 하는** 리소스는 `bo
 │   ├── parameters/
 │   └── observability/
 │
-├── bootstrap/                  # 로컬 적용, 최초 1회 + 드문 변경
-│   ├── backend.tf              # 최초 apply 후 S3 backend 설정 추가
-│   ├── main.tf                 # State Bucket 4개, Terraform Role
-│   └── variables.tf
+├── bootstrap/
+│   ├── backend.tf
+│   ├── main.tf
+│   ├── variables.tf
+│   └── outputs.tf
 │
 └── environments/
-    ├── shared/                 # 파이프라인 적용 (승인)
+    ├── shared/
     │   ├── backend.tf
-    │   ├── main.tf             # ECR, CI Role, 공통 Parameter
+    │   ├── main.tf
     │   ├── variables.tf
     │   └── shared.tfvars
     │
-    ├── dev/                    # 파이프라인 적용 (자동)
+    ├── dev/
     │   ├── backend.tf
     │   ├── main.tf
     │   ├── variables.tf
     │   └── dev.tfvars
     │
-    └── prod/                   # 파이프라인 적용 (승인)
+    ├── staging/
+    │   ├── backend.tf
+    │   ├── main.tf
+    │   ├── variables.tf
+    │   └── staging.tfvars
+    │
+    └── prod/
         ├── backend.tf
         ├── main.tf
         ├── variables.tf
         └── prod.tfvars
 ```
 
-- `modules/`: 재사용 부품. 실제 아키텍처 단위로 구성하며, 단일 리소스만 감싸는 얇은 모듈은 만들지 않는다.
-- `environments/`: 모듈을 조립해 실제 리소스를 만드는 곳. 폴더마다 자기 State를 가진다.
-- Dev·Prod는 같은 `main.tf` 구조에 `tfvars` 값만 다르게 넣는다.
+### 5.1 Module 사용 원칙
 
-### 5.1 모듈 사용처
+Terraform Module은 AWS 리소스의 재사용 가능한 구성 단위다.
 
-| 모듈 | 사용하는 State |
-| --- | --- |
-| `ecr/` | `shared` |
-| `parameters/`, `iam-github-oidc/` | `shared` (공통 Parameter, CI Role) + `dev`/`prod` (환경별 Parameter, CD Role) |
-| 그 외 (`network/`, `alb/`, `ecs-service/` 등) | `dev`/`prod` |
+Dev, Staging, Prod에서 같은 AWS 서비스를 사용한다면 가능한 한 동일한 Module을 재사용한다.
+
+다만 Module을 재사용한다고 해서 모든 환경의 인프라가 같아지는 것은 아니다.
+
+환경별 Root Module에서 필요한 기능과 리소스 사양을 결정한다.
+
+### 5.2 Dev 구성
+
+Dev는 통합 테스트에 필요한 Module을 사용한다.
+
+- Network
+- ALB
+- ECS
+- Service Connect
+- RDS
+- ElastiCache
+- AI Catalog
+- Parameter Store
+- IAM
+- CloudWatch
+
+운영용 Auto Scaling과 일부 고가용성 설정은 기본적으로 적용하지 않는다.
+
+### 5.3 Staging / Prod 구성
+
+Staging과 Prod는 동일한 Module 조합을 사용한다.
+
+- Network
+- ALB
+- ECS
+- Service Connect
+- RDS
+- ElastiCache
+- AI Catalog
+- Auto Scaling
+- Parameter Store
+- IAM
+- CloudWatch
+
+Staging에는 추가로 Migration Task를 실행할 수 있는 구성을 둔다.
+
+### 5.4 Staging / Prod 동등성 관리
+
+Staging과 Prod의 설정 차이가 불필요하게 발생하지 않도록 운영 사양을 공통 변수로 관리한다.
+
+예를 들어 다음 항목을 동일하게 유지한다.
+
+- ECS CPU / Memory
+- ECS 기본 Task 수
+- Auto Scaling 설정
+- RDS Engine / Version
+- RDS Instance Class
+- RDS Storage
+- ElastiCache Engine / Version / Node Type
+- ALB Listener / Target Group 설정
+- Service Connect 설정
+
+환경별로 반드시 달라야 하는 값만 별도로 관리한다.
+
+- Resource Name
+- Domain
+- Database Name
+- Credentials
+- Parameter 경로
+- IAM Resource ARN
+- S3 Bucket
+- 데이터
+- 삭제 보호 및 리소스 수명 정책
 
 ---
 
@@ -254,16 +500,19 @@ Terraform을 실행하기 위해 **먼저 존재해야 하는** 리소스는 `bo
 
 ### 6.1 State 구성
 
-State마다 **전용 S3 Bucket**을 사용한다.
+State별 전용 S3 Bucket을 사용한다.
 
 | State | Bucket | 적용 주체 |
-| --- | --- | --- |
-| `bootstrap` | `<bootstrap-state-bucket>` | Cloud 팀 (로컬) |
-| `shared` | `<shared-state-bucket>` | 파이프라인 |
-| `dev` | `<dev-state-bucket>` | 파이프라인 |
-| `prod` | `<prod-state-bucket>` | 파이프라인 |
+|---|---|---|
+| bootstrap | bootstrap-state-bucket | Cloud 팀 |
+| shared | shared-state-bucket | 승인된 파이프라인 |
+| dev | dev-state-bucket | 자동 파이프라인 |
+| staging | staging-state-bucket | 수동 파이프라인 |
+| prod | prod-state-bucket | 승인된 파이프라인 |
 
-권한과 설정은 Bucket 단위로 거는 것이 단순하고, 설정 실수의 영향 범위도 Bucket 하나로 제한된다. 같은 Bucket 안에서 경로(prefix)로 나누면 권한 경로 하나만 잘못 적어도 다른 State가 노출될 수 있다.
+Bucket 이름은 실제 생성 시 전역 유일성을 고려해 확정한다.
+
+### 6.2 S3 Backend
 
 ```hcl
 terraform {
@@ -277,87 +526,133 @@ terraform {
 }
 ```
 
-모든 State Bucket에는 다음 설정을 적용한다.
+모든 State Bucket에는 다음을 적용한다.
 
-- Versioning 활성화
-- Encryption 활성화
-- Public Access 차단
-- S3 Native Lock 사용
+- Versioning
+- Encryption
+- Public Access Block
+- S3 Native Lock
+- 최소 권한 IAM
 
-### 6.2 `bootstrap` State 위치
+### 6.3 Bootstrap 적용
 
-`bootstrap`은 State Bucket을 만드는 곳이라, 최초 적용 시점에는 자신의 State를 둘 Bucket이 아직 없다.
-
-```
-1. bootstrap State를 로컬에 둔 채 apply
-   → State Bucket 4개, Terraform Role 생성
-
-2. backend 설정을 추가하고 State를 이동
-   terraform init -migrate-state
-   → bootstrap State를 <bootstrap-state-bucket>으로 이동
-
-3. 이후 bootstrap State도 S3에서 관리
+```text
+1. Bootstrap 로컬 초기화
+2. Terraform Apply
+3. State Bucket 5개 생성
+4. Terraform IAM Role 생성
+5. S3 Backend 설정
+6. terraform init -migrate-state
 ```
 
-- 로컬에 계속 두면 작업 PC 분실 시 State가 사라지고, 다른 팀원이 작업할 수 없다.
-- `bootstrap` State에는 Terraform Role 정보가 들어 있으므로, 파이프라인이 접근하는 `shared` Bucket에 함께 두지 않고 **전용 Bucket**에 둔다. 이 Bucket은 Cloud 팀원만 접근한다.
+Bootstrap State도 최종적으로 S3에 보관한다.
+
+### 6.4 Staging State 관리
+
+Staging은 필요할 때 생성하고 삭제한다.
+
+```text
+Staging State Bucket
+       │
+       ▼
+terraform apply
+       │
+       ▼
+Staging 전체 인프라 생성
+       │
+       ▼
+배포 / Migration 검증
+       │
+       ▼
+Snapshot 및 결과 보존
+       │
+       ▼
+terraform destroy
+```
+
+Staging 리소스를 삭제하더라도 State Bucket은 유지한다.
 
 ---
 
 ## 7. Terraform 적용 흐름
 
-### 7.1 적용 순서
+### 7.1 최초 구축
 
-```
-bootstrap  →  shared  →  dev  →  prod
- (로컬)       (승인)      (자동)   (Dev 검증 후 승인)
-```
-
-| State | 적용 방법 | 승인 | Role |
-| --- | --- | --- | --- |
-| `bootstrap` | Cloud 팀 로컬 | PR 리뷰 | Cloud 팀 개인 권한 |
-| `shared` | `main` Merge 후 파이프라인 | Cloud 팀 (`production` Environment) | Terraform Prod Role |
-| `dev` | `main` Merge 후 파이프라인 | 없음 | Terraform Dev Role |
-| `prod` | Dev 검증 후 파이프라인 | Cloud 팀 (`production` Environment) | Terraform Prod Role |
-
-- `shared`는 Dev·Prod 모두에 영향을 주므로 Prod와 같이 Cloud 팀 승인을 거친다.
-- `shared`는 변경이 드물기 때문에 초기에는 별도 Role 없이 **Terraform Prod Role**이 함께 관리한다.
-- `shared` 변경이 잦아지거나 관리 주체가 분리되면 Terraform Shared Role을 추가한다.
-
-### 7.2 PR과 적용
-
-```
-[PR]
-  fmt, validate (자동, AWS 권한 없음)
-  → plan: shared / dev / prod (Cloud 팀 승인 후, 읽기 전용 Plan Role)
-
-[main Merge]
-  변경된 폴더에 따라 적용
+```text
+bootstrap
+    │
+    ▼
+shared
+    │
+    ▼
+dev
+    │
+    ▼
+staging (필요 시)
+    │
+    ▼
+prod
 ```
 
-| 변경된 폴더 | PR plan | 적용 |
-| --- | --- | --- |
-| `environments/shared/` | shared | Shared apply |
-| `environments/dev/`, `environments/prod/` | dev, prod | Dev apply → Prod apply |
-| `modules/` | shared, dev, prod 모두 | 해당 모듈을 사용하는 State (5.2) |
-| `bootstrap/` | 없음 | Cloud 팀 로컬 적용 |
+Staging은 Prod 인프라 및 배포 절차 검증이 필요한 시점에 생성한다.
 
-### 7.3 Shared 변경 규칙
+### 7.2 PR 검증
 
-`shared`와 `dev`/`prod`를 함께 바꿔야 하는 경우, **`shared` 변경을 별도 PR로 먼저 Merge·적용**한 뒤 `dev`/`prod` 변경 PR을 올린다.
+```text
+Pull Request
+    │
+    ├── terraform fmt -check
+    ├── terraform init
+    ├── terraform validate
+    └── terraform plan
+```
 
-- `dev`/`prod`는 `shared` 리소스를 읽어 사용하므로 `shared`가 먼저 적용되어야 한다.
-- 순서를 어기면 `dev` apply가 "리소스 없음" 오류로 **중단**될 뿐 기존 인프라는 변경되지 않는다. `shared` 적용 후 다시 실행한다.
-- `shared`와 `dev`/`prod`가 함께 사용하는 모듈(`parameters/`, `iam-github-oidc/`)을 바꾸는 경우에도 같은 순서를 따른다.
-- `shared` 변경이 잦아지면 파이프라인에서 순서를 자동 보장하도록 바꾼다.
+공통 Module 변경 시 해당 Module을 사용하는 환경을 모두 검증한다.
+
+### 7.3 환경별 적용
+
+| 환경 | 적용 방식 | 승인 |
+|---|---|---|
+| bootstrap | Cloud 팀 로컬 | Cloud 팀 |
+| shared | GitHub Actions | Cloud 팀 |
+| dev | Merge 후 자동 | 없음 |
+| staging | workflow_dispatch | 필요 |
+| prod | workflow_dispatch | 필요 |
+
+### 7.4 Staging 운영
+
+Staging은 다음 작업을 수동으로 실행한다.
+
+```text
+terraform apply
+      │
+      ▼
+Staging 인프라 생성
+      │
+      ▼
+배포 후보 Image 배포
+      │
+      ▼
+Migration / E2E 검증
+      │
+      ▼
+검증 결과 확인
+      │
+      ▼
+terraform destroy
+```
+
+Staging의 생성·삭제는 Prod 리소스에 영향을 주지 않아야 한다.
 
 ---
 
 ## 8. Terraform 버전 관리
 
+S3 Native Lock을 사용하기 위해 Terraform 1.10 이상을 사용한다.
+
 ```hcl
 terraform {
-  required_version = "~> 1.0"
+  required_version = ">= 1.10.0, < 2.0.0"
 
   required_providers {
     aws = {
@@ -370,168 +665,179 @@ terraform {
 
 다음 파일은 Git에 포함한다.
 
-```
+```text
 .terraform.lock.hcl
 ```
 
 다음 파일은 Git에서 제외한다.
 
-```
+```text
 .terraform/
 *.tfstate
 *.tfstate.backup
+*.tfplan
 ```
 
-GitHub Actions에서도 로컬 개발 환경과 동일한 Terraform 버전을 사용한다.
+실제 사용 버전은 팀 내에서 동일하게 유지한다.
 
 ---
 
 ## 9. 네트워크
 
-### 9.1 Subnet
+### 9.1 VPC
 
-#### Prod
+기존 V1 VPC를 재사용한다.
+
+```text
+VPC: 10.0.0.0/16
+```
+
+V1 Subnet은 변경하지 않는다.
+
+### 9.2 Prod Subnet
 
 | Subnet | AZ | CIDR |
-| --- | --- | --- |
-| Public A | ap-northeast-2a | `10.0.16.0/24` |
-| Public C | ap-northeast-2c | `10.0.17.0/24` |
-| Private DB A | ap-northeast-2a | `10.0.20.0/24` |
-| Private DB C | ap-northeast-2c | `10.0.21.0/24` |
+|---|---|---|
+| Public A | ap-northeast-2a | 10.0.16.0/24 |
+| Public C | ap-northeast-2c | 10.0.17.0/24 |
+| Private DB A | ap-northeast-2a | 10.0.20.0/24 |
+| Private DB C | ap-northeast-2c | 10.0.21.0/24 |
 
-#### Dev
+### 9.3 Dev Subnet
 
 | Subnet | AZ | CIDR |
-| --- | --- | --- |
-| Public A | ap-northeast-2a | `10.0.32.0/24` |
-| Public C | ap-northeast-2c | `10.0.33.0/24` |
-| Private DB A | ap-northeast-2a | `10.0.36.0/24` |
-| Private DB C | ap-northeast-2c | `10.0.37.0/24` |
+|---|---|---|
+| Public A | ap-northeast-2a | 10.0.32.0/24 |
+| Public C | ap-northeast-2c | 10.0.33.0/24 |
+| Private DB A | ap-northeast-2a | 10.0.36.0/24 |
+| Private DB C | ap-northeast-2c | 10.0.37.0/24 |
 
-향후 확장을 위해 `10.0.48.0/20` 이후 대역을 남겨둔다.
+### 9.4 Staging Subnet
 
-### 9.2 배치 위치
+| Subnet | AZ | CIDR |
+|---|---|---|
+| Public A | ap-northeast-2a | 10.0.48.0/24 |
+| Public C | ap-northeast-2c | 10.0.49.0/24 |
+| Private DB A | ap-northeast-2a | 10.0.52.0/24 |
+| Private DB C | ap-northeast-2c | 10.0.53.0/24 |
 
-ECS Task는 **Public Subnet A**에 배치하고 Public IP를 할당한다. NAT Gateway는 사용하지 않는다.
+CIDR은 실제 VPC에서 중복 여부를 확인한 후 확정한다.
 
+### 9.5 ECS 배치
+
+기존 V2 설계대로 NAT Gateway를 사용하지 않는다.
+
+ECS Task는 Public Subnet에 배치하고 Public IP를 할당한다.
+
+```text
+Public Subnet
+    ├── Frontend ECS
+    ├── Backend ECS
+    └── AI ECS
 ```
-ECS Task
-└── Public Subnet A
-    └── Public IP
-```
 
-ALB는 Public A와 Public C 두 Subnet에 배치한다.
+ECS Task의 외부 직접 접근은 Security Group으로 제한한다.
 
-```
+### 9.6 ALB
+
+ALB는 2개 AZ의 Public Subnet에 배치한다.
+
+```text
 ALB
 ├── Public Subnet A
 └── Public Subnet C
 ```
 
-DB Subnet Group은 Private DB A와 Private DB C를 사용하고, 실제 RDS Instance는 Single-AZ로 AZ-A에 배치한다.
+### 9.7 RDS
 
-```
+RDS는 Private DB Subnet에 배치한다.
+
+```text
 DB Subnet Group
 ├── Private DB A
 └── Private DB C
 ```
 
+Staging과 Prod는 동일한 RDS 배치 정책을 사용한다.
+
 ---
 
 ## 10. 환경 격리
 
-Dev와 Prod는 동일 VPC를 사용하지만 내부 리소스를 환경별로 분리한다.
+| 계층 | Dev | Staging | Prod |
+|---|---|---|---|
+| State | dev | staging | prod |
+| Security Group | needu-dev-* | needu-staging-* | needu-prod-* |
+| Service Connect | needu-dev | needu-staging | needu-prod |
+| Parameter Store | /needu/dev/* | /needu/staging/* | /needu/prod/* |
+| IAM | Dev 전용 | Staging 전용 | Prod 전용 |
+| ALB | Dev ALB | Staging ALB | Prod ALB |
+| RDS | Dev DB | Staging DB | Prod DB |
+| ElastiCache | Dev Redis | Staging Redis | Prod Redis |
+| AI Catalog S3 | Dev Bucket | Staging Bucket | Prod Bucket |
 
-| 계층 | Dev | Prod |
-| --- | --- | --- |
-| Terraform State | `dev` | `prod` |
-| Security Group | `needu-dev-*` | `needu-prod-*` |
-| Service Connect Namespace | `needu-dev` | `needu-prod` |
-| Parameter Store | `/needu/dev/*` | `/needu/prod/*` |
-| IAM | Dev 리소스만 접근 | Prod 리소스만 접근 |
-| ALB | Dev ALB | Prod ALB |
-| ElastiCache | Dev Cluster | Prod Cluster |
-| AI Catalog S3 | `<dev-ai-catalog-bucket>` | `<prod-ai-catalog-bucket>` |
-
-Subnet 분리만으로 네트워크 통신이 차단되는 것은 아니므로 실제 접근 제어는 Security Group과 IAM으로 수행한다.
+동일 VPC에 있더라도 환경 간 접근은 Security Group과 IAM으로 제한한다.
 
 ---
 
 ## 11. Security Group
 
 | Security Group | Ingress |
-| --- | --- |
-| `needu-{env}-alb-sg` | 443 ← Internet |
-| `needu-{env}-frontend-sg` | 3000 ← ALB |
-| `needu-{env}-backend-sg` | 8080 ← ALB |
-| `needu-{env}-ai-sg` | 8000 ← Backend |
-| `needu-{env}-ai-catalog-sync-sg` | 없음 |
-| `needu-{env}-ai-catalog-import-sg` | 없음 |
-| `needu-{env}-mysql-sg` | 3306 ← Backend, AI Catalog Sync |
-| `needu-{env}-postgres-sg` | 5432 ← AI, AI Catalog Sync, AI Catalog Import |
-| `needu-{env}-redis-sg` | 6379 ← Backend, AI |
+|---|---|
+| needu-{env}-alb-sg | 443 ← Internet |
+| needu-{env}-frontend-sg | 3000 ← ALB |
+| needu-{env}-backend-sg | 8080 ← ALB |
+| needu-{env}-ai-sg | 8000 ← Backend |
+| needu-{env}-ai-catalog-sync-sg | 없음 |
+| needu-{env}-ai-catalog-import-sg | 없음 |
+| needu-{env}-mysql-sg | 3306 ← Backend, Catalog Sync |
+| needu-{env}-postgres-sg | 5432 ← AI, Catalog Sync, Catalog Import |
+| needu-{env}-redis-sg | 6379 ← Backend, AI |
 
-앱과 Batch Security Group의 Egress는 명시적으로 설정한다. 초기에는 전체 Egress를 허용하고 이후 필요한 대상만 제한한다.
+Staging에서는 Migration Task가 V1 DB와 Staging RDS에 접근할 수 있도록 별도 규칙을 추가한다.
 
-대표적인 외부 통신 대상: ECR, Parameter Store, CloudWatch, S3, Kakao API, Runpod, Upstage
-
-AI Catalog Import는 MySQL에 접근하지 않는다.
-
-V1 → Dev 데이터 복사 시에만 Terraform 변수를 통해 V1 EC2 → Dev RDS 접근을 임시 허용한다.
+Migration 완료 후 V1 DB 접근 규칙은 제거한다.
 
 ---
 
 ## 12. 도메인·TLS·ALB
 
+### 12.1 도메인
+
 | 환경 | Domain |
-| --- | --- |
-| Dev | `dev.needu.gift` |
-| Prod 검증 | `v2.needu.gift` |
-| Prod 전환 후 | `needu.gift` |
+|---|---|
+| Dev | dev.needu.gift |
+| Staging | staging.needu.gift |
+| Prod 검증 | v2.needu.gift |
+| Prod 전환 후 | needu.gift |
 
-ACM Certificate는 각 환경 State에서 관리하고 ALB와 같은 `ap-northeast-2`에 생성한다. DNS Validation CNAME은 인증서 자동 갱신을 위해 유지한다.
+Staging 도메인은 운영 전환과 독립적으로 유지한다.
 
-### 12.1 ALB Routing
+### 12.2 ALB Routing
 
-브라우저의 `/api/*` 요청은 Backend Target Group으로, 나머지 요청은 Frontend Target Group으로 전달한다.
-
-```
+```text
 ALB
-├── /api/*  → Backend Target Group
-└── 그 외   → Frontend Target Group
+├── /api/* → Backend Target Group
+└── 그 외 → Frontend Target Group
 ```
+
+AI Service는 외부에 직접 노출하지 않는다.
+
+Backend가 Service Connect를 통해 AI를 호출한다.
+
+### 12.3 Target Group
+
+Fargate는 awsvpc Network Mode를 사용한다.
 
 ```hcl
-resource "aws_lb_listener" "https" {
-  load_balancer_arn = aws_lb.main.arn
-  port              = 443
-  protocol          = "HTTPS"
-  certificate_arn   = aws_acm_certificate.main.arn
-
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.frontend.arn
-  }
-}
-
-resource "aws_lb_listener_rule" "backend_api" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 10
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.backend.arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/api/*"]
-    }
-  }
-}
+target_type = "ip"
 ```
 
-Fargate는 `awsvpc` Network Mode를 사용하므로 Target Group은 `target_type = "ip"`로 설정한다.
+### 12.4 TLS
+
+ACM Certificate는 각 환경에서 관리한다.
+
+Route 53 DNS Validation을 사용한다.
 
 ---
 
@@ -539,56 +845,63 @@ Fargate는 `awsvpc` Network Mode를 사용하므로 Target Group은 `target_type
 
 ### 13.1 서비스 구성
 
-| 서비스 | Dev | Prod 최소 | Prod 최대 | 사양 |
-| --- | --- | --- | --- | --- |
-| Frontend | 1 | 2 | 부하 테스트 후 결정 | 0.5 vCPU / 1GB |
-| Backend | 1 | 2 | 부하 테스트 후 결정 | 1 vCPU / 2GB |
-| AI | 1 | 2 | 부하 테스트 후 결정 | 1 vCPU / 2GB |
+| 서비스 | Dev | Staging | Prod |
+|---|---|---|---|
+| Frontend | 1 | 2 | 2 |
+| Backend | 1 | 2 | 2 |
+| AI | 1 | 2 | 2 |
 
-Dev에서 다중 Task 검증이 필요한 경우 Console에서 직접 변경하지 않고 `dev.tfvars`의 Auto Scaling 최소값을 수정하여 적용한다.
+초기 사양:
 
-### 13.2 Task Definition 관리
+| 서비스 | CPU | Memory |
+|---|---|---|
+| Frontend | 0.5 vCPU | 1 GiB |
+| Backend | 1 vCPU | 2 GiB |
+| AI | 1 vCPU | 2 GiB |
 
-Task Definition의 원본은 Terraform에서 관리한다.
+Staging과 Prod는 동일한 사양을 사용한다.
 
-관리 대상: CPU, Memory, Task Role, Task Execution Role, Port Mapping, Environment / Secret, CloudWatch Logging, Parameter Store Reference, 초기 Docker Image
+Prod 사양이 변경되면 Staging도 함께 변경한다.
 
-```
-Terraform
-   │
-   ▼
-Task Definition 기본 Revision
+### 13.2 Dev와 Prod의 차이
 
-GitHub Actions CD
-   │
-   ├── 현재 Task Definition 조회
-   ├── Docker Image SHA만 변경
-   ├── 새 Task Definition Revision 등록
-   ▼
-ECS Service Update
-```
+Dev는 기능 검증을 위한 최소 Task 수를 사용한다.
 
-앱 저장소에는 별도의 Task Definition JSON Template을 두지 않는다. 실제 AWS에 등록된 Task Definition을 기준으로 CD가 이미지만 변경한다.
+Prod는 최소 2 Task와 Auto Scaling을 사용한다.
 
-### 13.3 Terraform Lifecycle
+Staging은 Prod와 동일한 Task 수와 Auto Scaling 정책을 사용한다.
+
+### 13.3 Task Definition 관리
+
+Terraform은 기본 Task Definition을 관리한다.
+
+- CPU
+- Memory
+- Port Mapping
+- Task Role
+- Execution Role
+- Environment
+- Secrets
+- Logging
+- 초기 Docker Image
+
+CD는 기존 Task Definition을 조회하고 Docker Image SHA를 변경하여 새 Revision을 등록한다.
+
+### 13.4 Terraform Lifecycle
+
+CD와 Terraform의 충돌을 방지하기 위해 Task Definition 변경을 무시한다.
 
 ```hcl
 lifecycle {
   ignore_changes = [
-    desired_count,
     task_definition
   ]
 }
 ```
 
-| 속성 | 이유 |
-| --- | --- |
-| `desired_count` | Auto Scaling이 변경 |
-| `task_definition` | CD가 배포할 때마다 새로운 Revision으로 변경 |
+Staging과 Prod는 Auto Scaling이 desired_count를 변경할 수 있으므로 해당 속성도 무시할 수 있다.
 
-`ignore_changes`는 위 두 속성에만 적용한다.
-
-CPU / Memory를 Terraform에서 변경하면 다음 애플리케이션 배포 시 반영된다. 즉시 적용이 필요한 경우 현재 Image SHA로 다시 배포한다 (Dev: 배포 Job Re-run, Prod: `rollback.yml`에 현재 SHA).
+Dev에서 Terraform으로 Task 수를 직접 관리한다면 desired_count를 무시하지 않는다.
 
 ---
 
@@ -596,45 +909,103 @@ CPU / Memory를 Terraform에서 변경하면 다음 애플리케이션 배포 �
 
 환경별 Namespace를 분리한다.
 
-```
-Dev  → needu-dev
-Prod → needu-prod
+```text
+Dev
+Backend → ai-server:8000 → AI
+
+Staging
+Backend → ai-server:8000 → AI
+
+Prod
+Backend → ai-server:8000 → AI
 ```
 
-Backend는 Service Connect를 통해 AI를 호출한다.
+Namespace:
 
-```
-Backend → http://ai-server:8000 → AI Service
+```text
+needu-dev
+needu-staging
+needu-prod
 ```
 
-AI Port Mapping에 `appProtocol = "http"`를 설정해 Service Connect HTTP Metric을 수집한다.
+Staging과 Prod는 동일한 Service Connect 설정을 사용한다.
 
 ---
 
 ## 15. RDS
 
-| 항목 | Dev | Prod |
-| --- | --- | --- |
-| MySQL | 작은 사양 | `db.t4g.medium`, gp3 50GiB |
-| PostgreSQL + pgvector | 작은 사양 | `db.t4g.small`, gp3 20GB |
-| 배치 | Single-AZ, AZ-A | Single-AZ, AZ-A |
-| 삭제 방지 | OFF | `deletion_protection` + `prevent_destroy` |
-| Backup | ON, 짧은 보존 | ON |
-| Public Access | OFF | OFF |
+### 15.1 환경별 구성
 
-Dev와 Prod에서 DB Engine, Engine Version, pgvector Version, DB Parameter는 동일하게 유지한다. PostgreSQL은 `pgvector 0.8.1`을 지원하는 동일 Engine Version을 사용한다.
+| 항목 | Dev | Staging | Prod |
+|---|---|---|---|
+| MySQL | 소형 | db.t4g.medium | db.t4g.medium |
+| MySQL Storage | 개발용 | gp3 50GiB | gp3 50GiB |
+| PostgreSQL | 소형 | db.t4g.small | db.t4g.small |
+| PostgreSQL Storage | 개발용 | gp3 20GiB | gp3 20GiB |
+| Engine Version | 동일 | 동일 | 동일 |
+| pgvector Version | 동일 | 동일 | 동일 |
+| Multi-AZ | OFF | Prod 동일 | 초기 OFF |
+| Public Access | OFF | OFF | OFF |
+| 삭제 보호 | OFF | OFF | ON |
+| Backup | 짧은 보존 | 리허설용 | 운영 기준 |
 
-DB Subnet Group은 Private DB A와 Private DB C를 포함한다.
+### 15.2 Dev RDS 사용 이유
+
+Dev에서도 ECS와 RDS 연결을 검증해야 하므로 별도 RDS를 사용한다.
+
+그러나 운영 데이터나 Prod와 동일한 DB 성능을 요구하지 않는다.
+
+### 15.3 Staging / Prod 동등성
+
+Staging과 Prod는 다음 항목을 동일하게 유지한다.
+
+- Engine
+- Engine Version
+- Instance Class
+- Storage
+- Parameter Group
+- pgvector
+- 문자셋
+- Collation
+- 주요 네트워크 설정
+
+데이터와 삭제 보호 정책은 환경별로 분리한다.
+
+### 15.4 Prod 데이터 보호
+
+Prod에는 다음 설정을 적용한다.
+
+```hcl
+deletion_protection = true
+```
+
+Terraform에서 실수로 삭제되지 않도록 `prevent_destroy`를 적용한다.
+
+Staging은 리허설 종료 후 삭제해야 하므로 별도 삭제 정책을 사용한다.
 
 ---
 
 ## 16. ElastiCache
 
-Dev와 Prod 각각 별도의 ElastiCache Cluster를 사용한다.
+### 16.1 사용 목적
 
-Redis 사용 범위: Kakao OAuth State, AI 대화방 Session, Rate Limit, Redis Pub/Sub
+- Kakao OAuth State
+- AI 대화방 Session
+- Rate Limit
+- Redis Pub/Sub
+- 공유 캐시
 
-초기에는 단일 Node로 구성한다. 단일 Node 장애 시 데이터 손실이 발생할 수 있으므로 애플리케이션은 Redis 데이터 유실 상황을 고려한다.
+### 16.2 환경별 구성
+
+| 항목 | Dev | Staging | Prod |
+|---|---|---|---|
+| ElastiCache | O | O | O |
+| 목적 | 기능 검증 | 운영 동작 검증 | 실제 서비스 |
+| Node 사양 | 소형 | Prod 동일 | 운영 사양 |
+| Redis Version | 동일 | 동일 | 동일 |
+| 데이터 | 테스트 | 검증용 | 운영 |
+
+Staging과 Prod는 동일한 ElastiCache 구성을 사용한다.
 
 ---
 
@@ -642,151 +1013,133 @@ Redis 사용 범위: Kakao OAuth State, AI 대화방 Session, Rate Limit, Redis 
 
 ### 17.1 관리 원칙
 
-환경별 설정값은 비밀 값과 일반 설정값 모두 Parameter Store에 저장한다.
+환경별 설정값은 Parameter Store에 저장한다.
 
-Terraform은 Parameter 이름·경로와 IAM 접근 권한을 관리하고, **실제 값은 사람이 입력**한다. 비밀 값이 Terraform State에 저장되지 않도록 하기 위함이다.
+Terraform은 Parameter 이름과 IAM 접근 권한을 관리한다.
 
-Parameter 이름은 애플리케이션이 실제로 읽는 환경변수 이름과 동일하게 사용한다.
+실제 비밀 값은 Terraform 코드에 작성하지 않는다.
 
-### 17.2 경로와 관리 State
+### 17.2 Parameter 경로
 
-```
-/needu/common/frontend-build/        (shared)
-├── NEXT_PUBLIC_SENTRY_DSN
-├── SENTRY_ORG
-├── SENTRY_PROJECT
-└── SENTRY_AUTH_TOKEN
+```text
+/needu/common/frontend-build/
 
-/needu/{env}/frontend/               (dev / prod)
-├── BACKEND_API_BASE_URL
-└── SENTRY_ENVIRONMENT
+/needu/dev/frontend/
+/needu/dev/backend/
+/needu/dev/ai/
+/needu/dev/ai-catalog/
 
-/needu/{env}/backend/                (dev / prod)
-└── Backend 환경변수
+/needu/staging/frontend/
+/needu/staging/backend/
+/needu/staging/ai/
+/needu/staging/ai-catalog/
+/needu/staging/migration/
 
-/needu/{env}/ai/                     (dev / prod)
-└── AI API 환경변수
-
-/needu/{env}/ai-catalog/             (dev / prod)
-└── Catalog Sync / Import 환경변수
+/needu/prod/frontend/
+/needu/prod/backend/
+/needu/prod/ai/
+/needu/prod/ai-catalog/
 ```
 
 ### 17.3 ECS 주입
 
-ECS Task Definition의 `secrets`로 Parameter를 Container에 주입한다. Task Execution Role에는 `ssm:GetParameters`를 부여하고, Customer Managed KMS Key를 사용하는 경우 `kms:Decrypt`를 추가한다.
+ECS Task Definition의 `secrets`를 통해 Parameter Store 값을 주입한다.
 
-Parameter 값은 Container 시작 시 주입되므로 값을 변경한 경우 서비스를 재배포한다.
+Task Execution Role에는 필요한 조회 권한을 부여한다.
 
-### 17.4 Terraform Parameter 생성
-
-```hcl
-resource "aws_ssm_parameter" "backend" {
-  for_each = toset(var.backend_parameter_names)
-
-  name  = "/needu/${var.environment}/backend/${each.value}"
-  type  = "SecureString"
-  value = "CHANGE_ME"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-```
-
-Terraform이 Placeholder 값으로 Parameter를 생성한 뒤 사람이 실제 값으로 변경한다. 이후 Terraform은 `value` 변경을 무시한다.
+Parameter 변경 후 해당 서비스를 재배포한다.
 
 ---
 
 ## 18. ECR
 
-V1에서 사용하던 Repository를 그대로 사용하며, **`shared` State로 Import**하여 관리한다.
+기존 ECR Repository를 shared State에서 관리한다.
 
-```
+```text
 need-u/frontend
 need-u/backend
 need-u/ai
 ```
 
+### 18.1 Image 관리
+
 | 항목 | 정책 |
-| --- | --- |
-| 관리 State | `shared` |
-| Image Tag | Git Commit SHA |
-| `latest` | 사용하지 않음 |
-| Tag Mutability | IMMUTABLE |
-| Image 정리 | Lifecycle Policy (롤백에 필요한 이미지는 보존) |
+|---|---|
+| Tag | Git SHA |
+| latest | 사용하지 않음 |
+| Mutability | IMMUTABLE |
+| 관리 State | shared |
+| Rollback | 이전 Image 보존 |
 
-```hcl
-# environments/shared/main.tf
-import {
-  to = aws_ecr_repository.backend
-  id = "need-u/backend"
-}
+### 18.2 환경별 배포
 
-resource "aws_ecr_repository" "backend" {
-  name                 = "need-u/backend"
-  image_tag_mutability = "IMMUTABLE"
-}
-```
+Dev는 개발 버전을 배포한다.
 
-Import 후 Terraform Plan으로 기존 설정과 코드의 차이를 확인한다. MUTABLE → IMMUTABLE 변경은 의도된 변경으로 적용한다.
+Staging은 Prod 배포 후보 이미지를 배포한다.
+
+Prod는 Staging에서 검증한 동일 Image를 배포한다.
 
 ---
 
 ## 19. AI Catalog Batch
 
-AI Catalog 작업은 사용자 요청을 처리하는 AI Service와 분리한다.
+### 19.1 Catalog Sync
 
+```text
+MySQL 상품 조회
+      │
+      ▼
+PostgreSQL Catalog 동기화
+      │
+      ▼
+S3 Input 생성
 ```
-[1단계 AWS] Catalog Sync Task
-   ├── MySQL 상품 조회
-   ├── PostgreSQL Catalog 동기화
-   └── 설명 생성 대상 → S3 Input
-                          │
-                          ▼
-[2단계 Local] AI 팀원 Mac
-   ├── S3 Input Download
-   ├── Local Model 실행
-   └── S3 Output Upload
-                          │
-                          ▼
-[3단계 AWS] Catalog Import Task
-   ├── S3 Output Read
-   ├── Upstage Embedding
-   └── PostgreSQL 저장
+
+### 19.2 Local Model
+
+```text
+AI 팀원 Mac
+      │
+      ├── S3 Input Download
+      ├── Local Model 실행
+      └── S3 Output Upload
 ```
+
+### 19.3 Catalog Import
+
+```text
+S3 Output
+      │
+      ▼
+Upstage Embedding
+      │
+      ▼
+PostgreSQL 저장
+```
+
+### 19.4 환경별 운영
+
+Dev에서는 테스트 데이터를 사용하여 Catalog Sync / Import를 검증한다.
+
+Staging에서는 Prod와 동일한 Task Definition 및 실행 절차를 검증한다.
+
+Prod에서는 실제 Catalog 데이터를 처리한다.
 
 ---
 
 ## 20. AI Catalog S3
 
-환경별 Bucket을 구성한다 (`dev` / `prod` State).
+환경별 Bucket을 분리한다.
 
-```hcl
-resource "aws_s3_bucket" "ai_catalog" {
-  bucket = "<ai-catalog-bucket>"
-}
-
-resource "aws_s3_bucket_public_access_block" "ai_catalog" {
-  bucket = aws_s3_bucket.ai_catalog.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_versioning" "ai_catalog" {
-  bucket = aws_s3_bucket.ai_catalog.id
-
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
+```text
+Dev Catalog Bucket
+Staging Catalog Bucket
+Prod Catalog Bucket
 ```
 
-Job별 Object 구조:
+Object 구조:
 
-```
+```text
 jobs/
 └── <job_id>/
     ├── input/
@@ -795,7 +1148,13 @@ jobs/
         └── enriched-products.json
 ```
 
-`job_id`는 1단계 실행 시 자동 생성한다.
+보안 정책:
+
+- Public Access Block
+- Encryption
+- Versioning
+- IAM 최소 권한
+- 환경별 접근 제한
 
 ---
 
@@ -804,232 +1163,420 @@ jobs/
 ### 21.1 Catalog Sync
 
 | 항목 | 설정 |
-| --- | --- |
-| Task Definition | `needu-{env}-ai-catalog-sync` |
-| Image | AI Service와 동일한 Image |
-| S3 | `jobs/*/input/*` Write |
+|---|---|
+| Task Definition | needu-{env}-ai-catalog-sync |
+| Image | AI Image |
 | MySQL | Read |
 | PostgreSQL | Write |
-| Log Group | `/needu/{env}/ai-catalog-sync` |
+| S3 | Input Write |
+| Logging | CloudWatch |
 
 ### 21.2 Catalog Import
 
 | 항목 | 설정 |
-| --- | --- |
-| Task Definition | `needu-{env}-ai-catalog-import` |
-| Image | AI Service와 동일한 Image |
-| S3 | `jobs/*/output/*` Read |
+|---|---|
+| Task Definition | needu-{env}-ai-catalog-import |
+| Image | AI Image |
+| S3 | Output Read |
 | PostgreSQL | Write |
-| 외부 통신 | Upstage |
-| Log Group | `/needu/{env}/ai-catalog-import` |
+| 외부 API | Upstage |
+| Logging | CloudWatch |
 
-### 21.3 Task Role
+### 21.3 권한
 
-```hcl
-resource "aws_iam_role_policy" "catalog_sync_s3" {
-  role = aws_iam_role.catalog_sync.id
+Sync와 Import는 별도 Task Role을 사용한다.
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["s3:PutObject"]
-      Resource = ["${aws_s3_bucket.ai_catalog.arn}/jobs/*/input/*"]
-    }]
-  })
-}
-
-resource "aws_iam_role_policy" "catalog_import_s3" {
-  role = aws_iam_role.catalog_import.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["s3:GetObject"]
-      Resource = ["${aws_s3_bucket.ai_catalog.arn}/jobs/*/output/*"]
-    }]
-  })
-}
-```
+DB 접근은 Security Group과 DB 계정 권한으로 제어한다.
 
 ---
 
 ## 22. AI 팀원 Local 접근
 
-AI 팀원의 Mac은 DB에 직접 접근하지 않고 S3만 사용한다. 권한은 해당 환경 Catalog 경로로 제한한다.
+AI 팀원 Mac은 DB에 직접 접근하지 않고 S3를 통해 데이터를 주고받는다.
 
 | 경로 | 권한 |
-| --- | --- |
-| `jobs/*/input/*` | Read |
-| `jobs/*/output/*` | Write |
+|---|---|
+| jobs/*/input/* | Read |
+| jobs/*/output/* | Write |
 
-자격 증명은 임시 자격 증명을 사용한다. IAM Identity Center 사용이 가능한 경우 SSO 로그인을, 그렇지 않은 경우 MFA를 요구하는 Role 전환 방식을 사용한다.
+환경별 Bucket 접근 권한을 분리한다.
+
+운영용 S3 접근은 필요한 사용자에게만 허용한다.
 
 ---
 
 ## 23. IAM
 
-### 23.1 Task Execution Role / Task Role
+### 23.1 ECS Role
 
 | 대상 | Execution Role | Task Role |
-| --- | --- | --- |
-| Frontend | Parameter Store, ECR, Log | 필요 시 |
-| Backend | Parameter Store, ECR, Log | CloudWatch Metric 등 |
-| AI | Parameter Store, ECR, Log | 필요 시 |
-| Catalog Sync | Parameter Store, ECR, Log | S3 Input Write |
-| Catalog Import | Parameter Store, ECR, Log | S3 Output Read |
+|---|---|---|
+| Frontend | ECR, Logs, SSM | 필요 시 |
+| Backend | ECR, Logs, SSM | CloudWatch 등 |
+| AI | ECR, Logs, SSM | 필요 시 |
+| Catalog Sync | ECR, Logs, SSM | S3 Input Write |
+| Catalog Import | ECR, Logs, SSM | S3 Output Read |
+| Migration | ECR, Logs, SSM | 필요한 AWS API |
 
-Execution Role은 Container 실행을 위한 AWS 리소스 접근을, Task Role은 애플리케이션 코드의 AWS API 호출을 담당한다.
+### 23.2 Application GitHub OIDC
 
-### 23.2 GitHub OIDC Role — Application Repository
+| Role | State | 대상 |
+|---|---|---|
+| CI Role | shared | FE / BE / AI CI |
+| Dev CD Role | dev | Dev 배포 |
+| Staging CD Role | staging | Staging 배포 |
+| FE Prod CD Role | prod | Prod FE |
+| BE Prod CD Role | prod | Prod BE |
+| AI Prod CD Role | prod | Prod AI |
 
-| Role | 관리 State | 대상 | 조건 | 권한 |
-| --- | --- | --- | --- | --- |
-| CI Role | `shared` | FE·BE·AI | `dev` Branch | ECR Push, FE 공통 Build Parameter 조회 |
-| Dev CD Role | `dev` | FE·BE·AI | `environment:dev` | Dev Service 배포, Dev Catalog Task 실행 |
-| FE Prod CD Role | `prod` | FE | `environment:production` | Prod FE 배포, Dev FE 조회 |
-| BE Prod CD Role | `prod` | BE | `environment:production` | Prod BE 배포, Dev BE 조회 |
-| AI Prod CD Role | `prod` | AI | `environment:production` | Prod AI 배포, Catalog Task 실행, Dev AI 조회 |
+### 23.3 Terraform GitHub OIDC
 
-### 23.3 GitHub OIDC Role — Cloud Repository
+| Role | 관리 State | 권한 |
+|---|---|---|
+| Terraform Plan Role | bootstrap | Plan |
+| Terraform Dev Role | bootstrap | Dev 변경 |
+| Terraform Staging Role | bootstrap | Staging 변경 |
+| Terraform Prod Role | bootstrap | Prod 변경 및 승인된 Shared 변경 |
 
-| Role | 관리 State | 조건 | 권한 |
-| --- | --- | --- | --- |
-| Terraform Plan Role | `bootstrap` | `environment:terraform-plan` | Read Only (`shared`·`dev`·`prod` State 읽기 포함) |
-| Terraform Dev Role | `bootstrap` | `environment:dev` | Dev 인프라 변경, `dev` State Bucket |
-| Terraform Prod Role | `bootstrap` | `environment:production` | Prod 인프라 변경 + **Shared 리소스 변경**, `prod`·`shared` State Bucket |
-
-- Terraform Role은 파이프라인보다 먼저 있어야 하므로 `bootstrap`에서 만든다.
-- `bootstrap` State Bucket에는 어떤 파이프라인 Role도 접근하지 않는다.
-- `iam:PassRole`은 해당 Service 또는 Batch Task의 Task Role과 Task Execution Role로 제한한다.
-- `pull_request` 신분으로는 어떤 Role도 Assume할 수 없다.
-- V1 CI/CD Role은 V2 전환이 완료되기 전까지 유지한다.
+각 Role은 해당 환경의 State와 AWS 리소스에만 접근하도록 제한한다.
 
 ---
 
 ## 24. GitHub OIDC Trust Policy
 
-기존 GitHub OIDC Provider를 `data`로 참조하고(4.2), Role마다 Assume 가능한 GitHub 신분을 제한한다.
+GitHub Actions는 Access Key 대신 OIDC를 사용한다.
 
-```hcl
-data "aws_iam_policy_document" "be_prod_cd_trust" {
-  statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+환경별 GitHub Environment를 제한한다.
 
-    principals {
-      type        = "Federated"
-      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
-    }
+| Role | Environment |
+|---|---|
+| Terraform Plan | terraform-plan |
+| Terraform Dev | dev |
+| Terraform Staging | staging |
+| Terraform Prod | production |
 
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:aud"
-      values   = ["sts.amazonaws.com"]
-    }
+Trust Policy에는 다음 조건을 사용한다.
 
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:<github-org>/<backend-repository>:environment:production"
-      ]
-    }
-  }
-}
-```
+- GitHub Repository
+- aud
+- sub
+- GitHub Environment
+
+Staging과 Prod는 승인된 Workflow에서만 변경할 수 있도록 한다.
 
 ---
 
 ## 25. DB Migration
 
-V2 RDS는 Private Network에 있으므로 GitHub-hosted Runner나 개발자 노트북에서 직접 접근하지 않는다.
+### 25.1 Schema Migration
 
+Schema Migration은 테이블·컬럼·인덱스 등 DB 구조를 변경하는 작업이다.
+
+Rolling Deployment 중에는 구버전과 신버전이 동시에 실행될 수 있으므로 호환성을 고려한다.
+
+```text
+새 Schema 추가
+      │
+      ▼
+구버전·신버전 호환 코드 배포
+      │
+      ▼
+데이터 이전
+      │
+      ▼
+기존 Schema 제거
 ```
-Application Deployment
-        │
-        ▼
-Migration ECS Task
-        ├── MySQL Migration
-        └── PostgreSQL Migration
-        │
-        ▼
-Migration 성공 → Application 배포
+
+### 25.2 Data Migration
+
+Data Migration은 V1 DB 데이터를 V2 RDS로 이전하는 작업이다.
+
+```text
+V1 MySQL / PostgreSQL
+          │
+          ▼
+Migration Task
+          │
+          ▼
+Staging RDS
+          │
+          ▼
+Migration 검증
+          │
+          ▼
+Prod 이전 절차 확정
 ```
 
-Migration 방식이 준비되기 전에는 V1 EC2를 경유하여 수동 적용한다.
+### 25.3 검증 항목
 
-Rolling Deployment에서는 구버전과 신버전이 함께 실행되므로 Schema 변경은 다음 순서를 따른다.
+- Row Count
+- PK / FK
+- Index
+- Null
+- 데이터 타입
+- 문자셋
+- Collation
+- pgvector
+- 이전 시간
+- 데이터 정합성
+- 실패 복구
+- 변경분 동기화
 
+---
+
+## 26. Dev 데이터 구성
+
+Dev는 운영 데이터 전체를 복사하는 환경이 아니다.
+
+기능 검증에 필요한 테스트 데이터만 사용한다.
+
+V1에서 필요한 상품 데이터 및 Catalog 데이터는 별도로 복사할 수 있다.
+
+사용자 개인정보가 포함된 테이블은 원칙적으로 복사하지 않는다.
+
+```text
+V1 상품 데이터 / Catalog
+          │
+          ▼
+필요 데이터 선별
+          │
+          ▼
+Dev RDS
 ```
-새 구조 추가 → 구·신버전 호환 코드 배포 → 데이터 이전 → 기존 구조 삭제
+
+데이터 복사 시 임시로 허용한 네트워크 접근은 작업 후 제거한다.
+
+---
+
+## 27. Staging Migration 리허설
+
+### 27.1 목적
+
+Staging에서는 Prod와 동일한 인프라 환경에서 V1 → V2 데이터 이전을 검증한다.
+
+Dev에서 수행한 단순 기능 테스트와 달리 실제 운영 전환에 필요한 절차를 확인한다.
+
+### 27.2 Staging 생성
+
+```text
+Terraform Apply
+      │
+      ▼
+Prod 동등 인프라 생성
+      │
+      ├── ALB
+      ├── ECS
+      ├── Service Connect
+      ├── RDS
+      ├── ElastiCache
+      └── AI Catalog
+```
+
+### 27.3 데이터 이전
+
+```text
+V1 DB
+  │
+  ▼
+Migration Task
+  │
+  ▼
+Staging RDS
+```
+
+Staging에는 검증용 복제 데이터를 사용한다.
+
+운영 데이터에 대한 직접 변경을 방지한다.
+
+### 27.4 서비스 검증
+
+Migration 이후 Staging ECS에서 다음을 확인한다.
+
+- FE 페이지 접근
+- BE API 정상 동작
+- AI Service 호출
+- Redis 연결
+- DB 조회 및 쓰기
+- AI Catalog 처리
+- 사용자 주요 기능
+- 배포 및 Rollback
+
+### 27.5 리허설 종료
+
+```text
+검증 완료
+    │
+    ▼
+검증 결과 기록
+    │
+    ▼
+필요한 Snapshot 보존
+    │
+    ▼
+Terraform Destroy 승인
+    │
+    ▼
+Staging 리소스 삭제
 ```
 
 ---
 
-## 26. V1 → Dev 데이터 복사
+## 28. V1 → V2 Production 전환
 
-V2 Dev 검증을 위해 V1의 상품 데이터와 Catalog 데이터를 복사한다. 사용자 Table은 복사하지 않는다.
+### 28.1 전환 절차
 
+```text
+1. V2 Prod 인프라 구축
+       │
+       ▼
+2. v2.needu.gift 사전 검증
+       │
+       ▼
+3. Staging 전체 인프라 생성
+       │
+       ▼
+4. Staging DB Migration 리허설
+       │
+       ▼
+5. Staging 서비스 검증
+       │
+       ▼
+6. V1 → Prod DB Migration
+       │
+       ▼
+7. Prod 최종 데이터 정합성 검증
+       │
+       ▼
+8. needu.gift DNS 전환
+       │
+       ▼
+9. V2 안정화
+       │
+       ▼
+10. V1 리소스 정리
 ```
-V1 EC2 (상품 데이터, Catalog)
-        │
-        ▼
-임시 Security Group Rule
-        │
-        ▼
-V2 Dev RDS
-```
 
-접근 허용 여부는 Terraform 변수로 관리하고, 복사 후 비활성화한다.
+### 28.2 변경분 동기화
 
-```hcl
-enable_v1_db_migration_access = true   # 복사 후 false
-```
+V1 운영 중에도 데이터가 계속 변경될 수 있다.
 
-이 구조는 향후 V1 → V2 Production 데이터 이전 리허설에도 활용한다.
+따라서 최종 이전 시 다음 중 하나를 결정한다.
+
+- 서비스 쓰기 중단
+- 변경분 동기화
+- CDC
+
+선택한 절차를 Staging에서 먼저 검증한다.
+
+### 28.3 Production 설정 변경
+
+- Route 53
+- Backend API Base URL
+- Kakao Redirect URI
+- Cookie Domain
+- CORS
+- 외부 Callback URL
+
+### 28.4 Rollback
+
+DNS 복귀와 별도로 DB 데이터 복구 절차를 준비한다.
+
+Prod 전환 후 발생한 신규 데이터를 어떻게 처리할지도 사전에 결정한다.
 
 ---
 
-## 27. V1 → V2 Production 전환
+## 29. 운영 규칙
 
-```
-1. V2 Prod Infrastructure 구축 (v2.needu.gift)
-2. V2 Prod 검증
-3. V1 → V2 데이터 이전
-4. needu.gift → V2 ALB 전환
-     ├── FE BACKEND_API_BASE_URL 변경
-     └── Kakao Redirect URI 변경
-5. V1 EC2 / V1 IAM Role 정리
-```
+### 29.1 공통
 
-Infrastructure 생성과 실제 Production 전환은 분리한다.
+- AWS Console 변경 사항도 Terraform 코드에 반영한다.
+- State별 리소스 소유권을 유지한다.
+- 환경 간 IAM 접근을 제한한다.
+- Terraform Plan을 확인한 후 적용한다.
+
+### 29.2 Dev
+
+- 자동 배포
+- 테스트 데이터 사용
+- 경량 리소스
+- 필요 시 다중 Task 검증
+- Prod 접근 제한
+
+### 29.3 Staging
+
+- Prod와 동일한 인프라 구성
+- Prod 배포 후보 검증
+- DB Migration 리허설
+- 승인 기반 배포
+- 필요 시 생성·삭제
+- Snapshot 및 로그 보존
+- Prod 데이터 변경 금지
+
+### 29.4 Prod
+
+- 승인 기반 배포
+- RDS 삭제 보호
+- 운영 데이터 백업
+- CloudWatch Alarm
+- Auto Scaling
+- Rollback 절차
+- 최소 권한 IAM
 
 ---
 
-## 28. 운영 규칙
+## 30. 참고 자료
 
-- AWS Console에서 변경한 내용도 Terraform 코드에 반영한다.
-- 테스트 목적의 변경도 `tfvars`와 Terraform 적용을 통해 관리한다.
-- Prod RDS에는 `deletion_protection`과 `prevent_destroy`를 적용한다.
-- Parameter Store 값 변경 후에는 해당 서비스를 재배포한다.
-- `shared` 변경은 `dev`/`prod`보다 먼저 적용하고, `bootstrap`은 Cloud 팀이 로컬에서 적용한다.
+### Terraform
 
----
-
-## 29. 참고 자료
-
-- Terraform data sources  
+- Terraform Data Sources
   https://developer.hashicorp.com/terraform/language/data-sources
 
-- Terraform S3 backend  
+- Terraform S3 Backend
   https://developer.hashicorp.com/terraform/language/backend/s3
 
-- Terraform lifecycle  
+- Terraform Lifecycle
   https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle
 
-- Amazon ECS CloudWatch 지표 (Service Connect)  
-  https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html
+- Terraform Modules
+  https://developer.hashicorp.com/terraform/language/modules
 
-- ACM DNS 검증  
-  https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html
+### AWS
+
+- ECS Service Connect
+  https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html
+
+- ECS Auto Scaling
+  https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-auto-scaling.html
+
+- Amazon RDS
+  https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+
+- Amazon ElastiCache
+  https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html
+
+- Parameter Store
+  https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html
+
+---
+
+## 31. 최종 설계 요약
+
+NeedU V2는 Terraform으로 총 5개의 State를 관리한다.
+
+| State | 목적 | 특징 |
+|---|---|---|
+| bootstrap | Terraform 운영 기반 | State Bucket, Terraform Role |
+| shared | 공용 리소스 | ECR, CI Role, 공통 Parameter |
+| dev | 개발·통합 테스트 | 경량 인프라, 자동 배포 |
+| staging | 운영 배포·Migration 검증 | Prod 동등 인프라, 수동 생성·삭제 |
+| prod | 실제 사용자 서비스 | 운영 사양, 데이터 보호 |
+
+### 최종 원칙
+
+1. Dev는 개발 및 통합 테스트를 위한 경량 환경이다.
+2. Staging은 Prod와 동일한 인프라 구성에서 배포와 DB Migration을 검증한다.
+3. Prod는 실제 사용자 서비스를 위한 운영 환경이다.
+4. Dev와 Prod는 동일한 애플리케이션 코드베이스를 사용하지만 리소스 사양과 운영 정책이 다르다.
+5. Staging과 Prod는 인프라 구성 및 주요 설정을 동일하게 유지한다.
+6. 환경별 데이터, 도메인, IAM, Parameter Store, Security Group은 분리한다.
+7. Terraform은 인프라 구조를 관리하고 GitHub Actions는 애플리케이션 배포를 관리한다.
