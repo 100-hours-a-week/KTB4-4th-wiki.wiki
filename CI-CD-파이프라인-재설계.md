@@ -15,7 +15,6 @@ CI/CD의 핵심 목표는 다음과 같다.
 - 환경별 설정값은 Docker Image가 아닌 런타임에 주입한다.
 
 > **Build Once, Deploy Many**
-> 
 
 ---
 
@@ -129,19 +128,26 @@ Production 배포가 성공한 경우에만 다음 형식의 Git Tag를 생성�
 prod-YYYYMMDD-N
 ```
 
+`prod-` Tag는 Production에 실제 배포된 Dev Commit SHA를 가리킨다. Merge Commit 자체가 아니라 Docker Image에 사용한 SHA를 기준으로 기록한다.
+
 Rollback은 `prod-` Tag가 존재하는 SHA만 허용한다.
 
 ---
 
 ### 2.5 CI / CD 권한 분리
 
-PR 검증 과정에서는 AWS 권한을 사용하지 않는다.
+Application PR 검증 과정에서는 AWS 권한을 사용하지 않는다.
 
-AWS 권한은 실제 Image Push나 Deployment가 필요한 Job에만 부여한다.
+Terraform PR은 Plan을 위해 AWS를 조회해야 하므로, **Cloud 팀 승인 후 읽기 전용 Plan Role**로만 접근한다.
+
+AWS 권한은 실제 Image Push, Deployment, Plan, Apply가 필요한 Job에만 부여한다.
 
 ```
-PR
+Application PR
 └── AWS 권한 없음
+
+Terraform PR
+└── Plan Role (Cloud 팀 승인 후, Read Only)
 
 dev Push
 ├── CI Role
@@ -150,10 +156,9 @@ dev Push
 Production
 └── Prod CD Role
 
-Terraform
-├── Plan Role
-├── Dev Role
-└── Prod Role
+Terraform Apply
+├── Dev Role (dev)
+└── Prod Role (prod, shared)
 ```
 
 ---
@@ -256,13 +261,13 @@ AI
 ```
 Cloud
 └── .github/workflows/
-    ├── terraform-pr.yml
-    └── terraform-apply.yml
+    ├── terraform-pr.yml        # fmt, validate, plan (shared / dev / prod)
+    └── terraform-apply.yml     # shared apply, dev apply → prod apply
 ```
 
-`deploy.yml`은 재사용 Workflow로 사용한다.
+`bootstrap/`은 Terraform Role 자체를 만들기 때문에 파이프라인에 포함하지 않고 Cloud 팀이 로컬에서 적용한다.
 
-Dev, Prod, Rollback 모두 동일한 배포 절차를 사용하며 환경과 Image SHA만 다르게 전달한다.
+`deploy.yml`은 재사용 Workflow로 사용한다. Dev, Prod, Rollback 모두 동일한 배포 절차를 사용하며 환경과 Image SHA만 다르게 전달한다.
 
 ---
 
@@ -279,11 +284,13 @@ Dev, Prod, Rollback 모두 동일한 배포 절차를 사용하며 환경과 Ima
 
 | Environment | 용도 | 승인 |
 | --- | --- | --- |
-| `terraform-plan` | Terraform Plan | Cloud 팀 |
+| `terraform-plan` | Terraform Plan (shared / dev / prod) | Cloud 팀 |
 | `dev` | Dev Terraform Apply | 없음 |
-| `production` | Prod Terraform Apply | Cloud 팀 |
+| `production` | **Shared** 및 Prod Terraform Apply | Cloud 팀 |
 
-Production Environment를 사용하는 Job은 승인이 완료되기 전까지 실행되지 않는다.
+Shared는 Dev·Prod 모두에 영향을 주므로 `production` Environment를 사용해 Prod와 같은 승인을 거친다.
+
+승인이 필요한 Environment를 사용하는 Job은 승인이 완료되기 전까지 실행되지 않는다.
 
 ---
 
@@ -319,7 +326,7 @@ Subnet과 Security Group ID는 Terraform Output 값을 사용한다.
 | --- | --- | --- |
 | `AWS_TERRAFORM_PLAN_ROLE_ARN` | `terraform-plan` | Terraform Plan Role |
 | `AWS_TERRAFORM_ROLE_ARN` | `dev` | Terraform Dev Role |
-| `AWS_TERRAFORM_ROLE_ARN` | `production` | Terraform Prod Role |
+| `AWS_TERRAFORM_ROLE_ARN` | `production` | Terraform Prod Role (Shared 포함) |
 
 ---
 
@@ -342,6 +349,8 @@ feature/*
 - PR을 통한 Merge
 - 필수 CI 검사 통과
 - Review 완료 후 Merge
+
+`dev → main`은 Merge Commit 방식만 허용한다. Production Workflow가 `HEAD^2`에서 Dev SHA를 추출하므로 Squash Merge와 Rebase Merge는 허용하지 않는다.
 
 ### 7.2 `dev → main`
 
@@ -376,8 +385,6 @@ Docker Build Check는 `feature → dev` PR에서 수행한다.
 ---
 
 ## 9. Backend CI
-
-Backend CI는 다음 흐름으로 실행한다.
 
 ```
 PR
@@ -419,8 +426,6 @@ need-u/backend:<github.sha>
 
 ## 10. Frontend CI
 
-Frontend CI 검증 순서는 다음과 같다.
-
 ```
 npm ci
    ↓
@@ -459,19 +464,11 @@ Docker Build 시 사용하는 값은 공통 Sentry 설정이다.
 └── SENTRY_AUTH_TOKEN
 ```
 
-`SENTRY_RELEASE`는 Git SHA를 사용한다.
-
-```
-SENTRY_RELEASE = github.sha
-```
-
-`SENTRY_AUTH_TOKEN`은 Docker BuildKit Secret으로 전달한다.
+`SENTRY_RELEASE`는 Git SHA를 사용하고, `SENTRY_AUTH_TOKEN`은 Docker BuildKit Secret으로 전달한다.
 
 ---
 
 ## 11. AI CI
-
-AI CI는 다음 순서로 실행한다.
 
 ```
 uv sync --frozen --dev
@@ -501,15 +498,13 @@ need-u/ai:<SHA>
 
 배포 로직은 각 저장소의 `deploy.yml`에 정의한다.
 
-입력값은 다음과 같다.
+입력값:
 
 ```
 environment
 image_tag
 verify_dev_match
 ```
-
-전체 배포 과정은 다음과 같다.
 
 ```
 deploy.yml
@@ -567,9 +562,7 @@ deploy-production-backend
 deploy-production-ai
 ```
 
-동일 서비스에 동시에 여러 Deployment가 실행되는 것을 방지한다.
-
-실행 중인 Deployment는 중단하지 않고 끝까지 진행한다.
+동일 서비스에 동시에 여러 Deployment가 실행되는 것을 방지한다. 실행 중인 Deployment는 중단하지 않고 끝까지 진행한다.
 
 ---
 
@@ -606,6 +599,8 @@ ECR에 해당 SHA Image 존재
 ```
 
 둘 중 하나라도 일치하지 않으면 Production 배포를 중단한다.
+
+Production 배포 Workflow는 Merge Commit에서 추출한 SHA를 고정해 사용한다. 승인 대기 중 Dev에 새로운 배포가 발생하면 현재 Dev 실행 SHA 검증이 실패하므로 Production 배포를 중단하고 다시 검증한다.
 
 ### 15.3 성공 Tag
 
@@ -677,28 +672,21 @@ Circuit Breaker
 자동 Rollback
 ```
 
+ECS Deployment Circuit Breaker와 `rollback = true`를 활성화한다.
+
 ### 17.2 Backend 오류
 
 Backend는 ALB 5xx Metric을 기준으로 CloudWatch Alarm을 연결한다.
 
 ```
-Backend 5xx 증가
-      │
-      ▼
-CloudWatch Alarm
-      │
-      ▼
-Deployment Rollback
+Backend 5xx 증가 → ECS Deployment Alarm → Deployment Rollback
 ```
+
+CloudWatch Alarm만 생성해서는 자동 Rollback되지 않는다. ECS Service의 Deployment Alarm으로 연결하고 Rollback 옵션을 활성화한다.
 
 ### 17.3 AI 오류
 
-AI는 ALB 뒤에 없으므로 Service Connect HTTP Metric을 이용한다.
-
-```
-HTTPCode_Target_5XX_Count
-RequestCount
-```
+AI는 ALB 뒤에 없으므로 Service Connect HTTP Metric(`HTTPCode_Target_5XX_Count`, `RequestCount`)을 ECS Deployment Alarm에 연결한다.
 
 AI SSE 응답이 HTTP 200 이후 Streaming 과정에서 끊기는 문제는 5xx로 집계되지 않을 수 있으므로 운영자가 판단하여 수동 Rollback한다.
 
@@ -712,23 +700,17 @@ Terraform에서 CPU / Memory 등의 Task Definition 설정을 변경했지만 Im
 
 마지막 `dev` Push의 CI 실행에서 **Deploy to Dev Job만 Re-run**한다.
 
-전체 Workflow를 다시 실행하지 않는다.
-
-ECR이 IMMUTABLE이므로 전체 Workflow를 재실행하면 같은 SHA Image Push 단계에서 실패할 수 있다.
+전체 Workflow를 다시 실행하지 않는다. ECR이 IMMUTABLE이므로 전체 Workflow를 재실행하면 같은 SHA Image Push 단계에서 실패할 수 있다.
 
 ### Production
 
-현재 Production SHA를 `rollback.yml`에 입력한다.
-
-현재 Production 버전에는 이미 `prod-` Tag가 존재하므로 검증을 통과한다.
+현재 Production SHA를 `rollback.yml`에 입력한다. 현재 Production 버전에는 이미 `prod-` Tag가 존재하므로 검증을 통과한다.
 
 배포 과정에서 AWS에 등록된 최신 Task Definition을 조회하므로 Terraform에서 변경한 설정이 반영된다.
 
 ---
 
 ## 19. AI Catalog Pipeline
-
-AI Catalog는 세 단계로 수행한다.
 
 ```
 [1] AWS
@@ -755,36 +737,20 @@ Catalog Import
      └── PostgreSQL 저장
 ```
 
-Dev에서 전체 과정을 먼저 검증한 후 Production에서 실행한다.
-
-Production 실행은 Cloud 팀 승인을 거친다.
+Dev에서 전체 과정을 먼저 검증한 후 Production에서 실행한다. Production 실행은 Cloud 팀 승인을 거친다.
 
 ---
 
 ## 20. Catalog Sync
 
-`catalog-sync.yml`은 수동으로 실행한다.
-
-사용자가 선택하는 값은 Environment다.
-
-```
-dev
-production
-```
+`catalog-sync.yml`은 수동으로 실행하며, 사용자는 Environment(`dev` / `production`)를 선택한다.
 
 `job_id`는 Workflow가 자동 생성한다.
 
 ```
 YYYYMMDD-<github.run_number>
+예: 20261007-145
 ```
-
-예:
-
-```
-20261007-145
-```
-
-실행 과정:
 
 ```
 Catalog Sync Workflow
@@ -815,27 +781,13 @@ AI 팀원은 Catalog Sync 화면에 표시된 `job_id`를 사용한다.
 ```
 JOB_ID=<catalog-sync Job ID>
 BUCKET=<catalog-bucket>
-```
 
-Input 다운로드:
-
-```
 aws s3 cp \
   "s3://$BUCKET/jobs/$JOB_ID/input/products.json" \
   ./products.json
-```
 
-Local Model을 이용해 설명을 생성한다.
+# Local Model로 설명 생성 → enriched-products.json
 
-결과:
-
-```
-enriched-products.json
-```
-
-생성된 파일을 업로드한다.
-
-```
 aws s3 cp \
   ./enriched-products.json \
   "s3://$BUCKET/jobs/$JOB_ID/output/enriched-products.json"
@@ -849,22 +801,9 @@ Mac에서는 DB에 직접 접근하지 않고 Catalog S3에만 접근한다.
 
 `catalog-import.yml` 역시 수동 Workflow로 실행한다.
 
-입력값:
+입력값: `environment`, `job_id`
 
-```
-environment
-job_id
-```
-
-실행 전에 다음 파일의 존재를 확인한다.
-
-```
-jobs/<job_id>/output/enriched-products.json
-```
-
-파일이 존재하지 않으면 Import Task를 실행하지 않는다.
-
-전체 과정:
+실행 전에 `jobs/<job_id>/output/enriched-products.json` 존재를 확인하고, 없으면 Import Task를 실행하지 않는다.
 
 ```
 Catalog Import Workflow
@@ -879,13 +818,7 @@ Catalog Import Workflow
 Task 내부에서는 다음을 수행한다.
 
 ```
-S3 Output
-    │
-    ▼
-Upstage Embedding
-    │
-    ▼
-PostgreSQL + pgvector
+S3 Output → Upstage Embedding → PostgreSQL + pgvector
 ```
 
 ---
@@ -902,7 +835,23 @@ Cloud Repository
 └── AWS Infrastructure Plan / Apply
 ```
 
-Terraform 전체 흐름은 다음과 같다.
+### 23.1 Terraform 구성 단위
+
+| State | 내용 | 적용 방법 |
+| --- | --- | --- |
+| `bootstrap` | State Bucket, Terraform Role | Cloud 팀 로컬 (파이프라인 제외) |
+| `shared` | ECR, CI Role, FE 공통 Parameter | 파이프라인 + Cloud 팀 승인 |
+| `dev` | Dev 인프라 | 파이프라인 자동 |
+| `prod` | Prod 인프라 | 파이프라인 + Cloud 팀 승인 |
+
+적용 순서는 다음과 같다.
+
+```
+bootstrap → shared → dev → prod
+ (로컬)     (승인)   (자동)  (Dev 검증 후 승인)
+```
+
+### 23.2 전체 흐름
 
 ```
 PR
@@ -910,29 +859,30 @@ PR
  ├── terraform fmt
  ├── terraform validate
  │
- └── Terraform Plan
+ └── Terraform Plan (shared / dev / prod)
         │
-        └── Cloud 팀 승인
-             │
-             ▼
-          Read Only Role
+        └── Cloud 팀 승인 → Read Only Plan Role
 
 PR Review
    │
    ▼
 main Merge
    │
-   ▼
-Dev Apply
+   ├── shared 변경 → Shared Apply (승인)
    │
-   ▼
-Dev Infrastructure 검증
-   │
-   ▼
-Production 승인
-   │
-   ▼
-Prod Apply
+   └── dev / prod 변경
+          │
+          ▼
+       Dev Apply
+          │
+          ▼
+     Dev Infrastructure 검증
+          │
+          ▼
+     Production 승인
+          │
+          ▼
+       Prod Apply
 ```
 
 ---
@@ -948,9 +898,7 @@ terraform fmt
 terraform validate
 ```
 
-Dev / Prod Plan은 `terraform-plan` Environment를 이용한다.
-
-Cloud 팀 승인 후 Read Only Plan Role을 Assume한다.
+Plan은 `terraform-plan` Environment를 이용한다. Cloud 팀 승인 후 Read Only Plan Role을 Assume한다.
 
 ```
 Terraform PR
@@ -959,11 +907,21 @@ Terraform PR
     ├── validate
     │
     └── Plan
+         ├── Shared
          ├── Dev
          └── Prod
 ```
 
-Plan에서는 State Lock을 생성하지 않는다.
+변경된 폴더에 따라 Plan 대상을 정한다.
+
+| 변경된 폴더 | Plan 대상 |
+| --- | --- |
+| `environments/shared/` | Shared |
+| `environments/dev/`, `environments/prod/` | Dev, Prod |
+| `modules/` | Shared, Dev, Prod 모두 |
+| `bootstrap/` | 없음 (로컬 적용) |
+
+Plan은 읽기 전용으로 실행하며, 동시 Apply가 실행되지 않는 조건에서만 State Lock을 생성하지 않는다.
 
 ```
 -lock=false
@@ -973,24 +931,32 @@ Plan에서는 State Lock을 생성하지 않는다.
 
 ## 25. Terraform Apply
 
-Terraform 코드가 `main`에 Merge되면 Dev Apply를 자동 실행한다.
+### 25.1 Shared Apply
+
+`environments/shared/`가 변경된 경우 `main` Merge 후 Shared Apply를 실행한다.
+
+```
+main Merge (shared 변경)
+   │
+   ▼
+Production 승인 (Cloud 팀)
+   │
+   ▼
+Shared Plan → Shared Apply
+```
+
+- Shared는 Dev·Prod 모두에 영향을 주므로 `production` Environment 승인을 거친다. 예를 들어 ECR Lifecycle Policy를 잘못 바꾸면 Prod Rollback에 필요한 Image가 삭제될 수 있다.
+- Shared는 변경이 드물어 별도 Role 없이 **Terraform Prod Role**로 적용한다.
+
+### 25.2 Dev / Prod Apply
+
+`environments/dev/`, `environments/prod/` 또는 Dev·Prod가 사용하는 모듈이 변경되면 Dev Apply를 자동 실행한다.
 
 ```
 main Merge
    │
    ▼
-Dev Plan
-   │
-   ▼
-Dev Apply
-```
-
-이후 Dev 인프라를 검증한다.
-
-Production Apply는 Production Environment 승인을 거친다.
-
-```
-Dev Apply
+Dev Plan → Dev Apply
    │
    ▼
 Dev 검증
@@ -999,15 +965,19 @@ Dev 검증
 Production 승인
    │
    ▼
-Prod Plan
-   │
-   ▼
-Prod Apply
+Prod Plan → Prod Apply
 ```
 
-Production에서는 승인 직후 Plan을 다시 생성한 뒤 동일 Job 안에서 Apply한다.
+Production에서는 승인 직후 Plan을 다시 생성한 뒤 동일 Job 안에서 Apply한다. PR 당시의 Plan과 실제 Apply 시점의 상태가 달라질 수 있기 때문이다.
 
-PR 당시의 Plan과 실제 Apply 시점의 상태가 달라질 수 있기 때문이다.
+### 25.3 Shared 변경 규칙
+
+Shared와 Dev·Prod를 함께 바꿔야 하는 경우 **Shared 변경을 별도 PR로 먼저 Merge·적용**한 뒤 Dev·Prod 변경 PR을 올린다.
+
+- Dev·Prod는 Shared 리소스(ECR 등)를 이름으로 찾아 읽으므로 Shared가 먼저 적용되어야 한다.
+- 순서를 어기면 Dev Apply가 "리소스 없음" 오류로 중단될 뿐 기존 인프라는 변경되지 않는다. Shared 적용 후 다시 실행한다.
+- Shared와 Dev·Prod가 함께 사용하는 모듈(`parameters/`, `iam-github-oidc/`)을 바꾸는 경우에도 같은 순서를 따른다.
+- Shared 변경이 잦아지면 파이프라인에서 순서를 자동 보장하도록 바꾼다.
 
 ---
 
@@ -1029,13 +999,15 @@ AI CD Role은 Catalog 실행 과정에서 S3 파일 존재 여부를 확인할 �
 
 ### 26.2 Terraform
 
-| Role | 사용 위치 | 범위 |
-| --- | --- | --- |
-| Terraform Plan Role | `terraform-plan` | Read Only |
-| Terraform Dev Role | `dev` | Dev Infrastructure |
-| Terraform Prod Role | `production` | Prod Infrastructure |
+| Role | 사용 위치 | 범위 | 생성 위치 |
+| --- | --- | --- | --- |
+| Terraform Plan Role | `terraform-plan` | Read Only (Shared·Dev·Prod State 읽기 포함) | `bootstrap` |
+| Terraform Dev Role | `dev` | Dev Infrastructure | `bootstrap` |
+| Terraform Prod Role | `production` | Prod Infrastructure + **Shared 리소스** | `bootstrap` |
 
-PR 신분에서는 Application / Terraform 어느 Role도 직접 Assume할 수 없다.
+- Terraform Role은 파이프라인이 사용하는 Role이므로 파이프라인보다 먼저 존재해야 한다. 따라서 `bootstrap`에서 Cloud 팀이 로컬로 생성한다.
+- `bootstrap` State Bucket에는 어떤 파이프라인 Role도 접근하지 않는다.
+- PR 신분에서는 Application / Terraform 어느 Role도 직접 Assume할 수 없다.
 
 ---
 
@@ -1050,8 +1022,9 @@ PR 신분에서는 Application / Terraform 어느 Role도 직접 Assume할 수 �
 | 배포 대상 | SSM → EC2 Script | ECS Rolling Update |
 | FE Build 설정 | Prod Frontend Parameter 전체 | 공통 Build Parameter만 |
 | 성공 버전 기록 | EC2 Tag File | `prod-` Git Tag |
-| 자동 Rollback | Deployment Script | ECS Circuit Breaker + CloudWatch Alarm |
+| 자동 Rollback | Deployment Script | ECS Circuit Breaker + ECS Deployment Alarm |
 | AWS 인증 | GitHub OIDC | 환경·역할별 GitHub OIDC |
+| Infrastructure 관리 | Console | Terraform (`bootstrap` / `shared` / `dev` / `prod`) |
 
 ---
 
@@ -1092,8 +1065,19 @@ PR 신분에서는 Application / Terraform 어느 Role도 직접 Assume할 수 �
 | --- | --- |
 | Dev Role → Prod Service 변경 | AWS에서 거부 |
 | FE Prod Role → BE Prod 변경 | AWS에서 거부 |
-| PR Workflow → AWS Login | AWS에서 거부 |
+| Application PR Workflow → AWS Login | AWS에서 거부 |
 | Terraform Plan 승인 전 실행 | 승인 대기 |
+| Terraform Dev Role → Shared·Prod 변경 | AWS에서 거부 |
+| 파이프라인 Role → `bootstrap` State Bucket 접근 | AWS에서 거부 |
+
+### Terraform
+
+| 확인 항목 | 기대 결과 |
+| --- | --- |
+| Shared 변경 PR Merge | Production 승인 후 Shared Apply |
+| Dev·Prod 변경 PR Merge | Dev 자동 Apply → Prod 승인 대기 |
+| Shared 적용 전 Dev가 Shared 리소스 참조 | Dev Apply 중단, 기존 인프라 변경 없음 |
+| `modules/` 변경 PR | Shared·Dev·Prod Plan 모두 표시 |
 
 ### AI Catalog
 
@@ -1129,66 +1113,37 @@ PR 신분에서는 Application / Terraform 어느 Role도 직접 Assume할 수 �
             CI                         Terraform PR
              │                         ├── fmt
              │                         ├── validate
-             │                         └── plan
+             │                         └── plan (shared / dev / prod)
              ▼                               │
-       Docker Image                           ▼
+       Docker Image                          ▼
              │                          main Merge
              ▼                               │
-            ECR                              ▼
-             │                           Dev Apply
-        ┌────┴────┐                          │
-        │         │                          ▼
-        ▼         ▼                     Prod Apply
-       Dev       Prod
-        │         │
+            ECR (shared)          ┌──────────┴──────────┐
+             │                    ▼                     ▼
+        ┌────┴────┐         Shared Apply            Dev Apply
+        │         │          (승인)                     │
+        ▼         ▼                                     ▼
+       Dev       Prod                              Prod Apply
+        │         │                                  (승인)
         │      Approval
         │         │
         └─────────┘
 
+bootstrap (Cloud 팀 로컬)
+└── State Bucket, Terraform Role
+
 AI 별도 운영 흐름
 
-Catalog Sync
-     │
-     ▼
-S3 Input
-     │
-     ▼
-AI Team Mac
-     │
-     ▼
-S3 Output
-     │
-     ▼
-Catalog Import
-     │
-     ▼
-PostgreSQL
+Catalog Sync → S3 Input → AI Team Mac → S3 Output → Catalog Import → PostgreSQL
 ```
 
 ---
 
 ## 30. 참고 자료
 
-- GitHub Reusable Workflows
-    
-    https://docs.github.com/en/actions/using-workflows/reusing-workflows
-    
-- GitHub Concurrency
-    
-    https://docs.github.com/en/actions/using-jobs/using-concurrency
-    
-- GitHub OIDC for AWS
-    
-    https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
-    
-- AWS ECS Deploy Task Definition Action
-    
-    https://github.com/aws-actions/amazon-ecs-deploy-task-definition
-    
-- Amazon ECS CloudWatch Metrics
-    
-    https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html
-    
-- Next.js Environment Variables
-    
-    https://nextjs.org/docs/app/guides/environment-variables
+- GitHub Reusable Workflows: https://docs.github.com/en/actions/using-workflows/reusing-workflows
+- GitHub Concurrency: https://docs.github.com/en/actions/using-jobs/using-concurrency
+- GitHub OIDC for AWS: https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
+- AWS ECS Deploy Task Definition Action: https://github.com/aws-actions/amazon-ecs-deploy-task-definition
+- Amazon ECS CloudWatch Metrics: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html
+- Next.js Environment Variables: https://nextjs.org/docs/app/guides/environment-variables
