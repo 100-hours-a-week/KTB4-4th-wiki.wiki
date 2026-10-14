@@ -78,6 +78,9 @@ AWS DMS Task는 다음 세 가지 방식으로 실행할 수 있다.
 
 Full Load + CDC의 동작 순서는 다음과 같다.
 
+<img width="1000" height="302" alt="image" src="https://github.com/user-attachments/assets/006c62af-9dec-4738-ad24-df94b138d283" />
+
+
 1. Source 변경 로그의 시작 지점을 기록한다.
 2. 기존 데이터를 Full Load한다.
 3. Full Load 중 발생한 변경을 로그에서 수집한다.
