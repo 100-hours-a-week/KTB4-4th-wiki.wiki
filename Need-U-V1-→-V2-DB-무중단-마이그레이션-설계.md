@@ -223,7 +223,6 @@ V1 PostgreSQL ── pg_dump/pg_restore ──→ RDS PostgreSQL
 #### V1 Production
 
 - MySQL `8.4.11`
-  - DB명: `needu`
   - `log_bin=ON`
   - `server_id=1`
   - `binlog_format=ROW`
@@ -231,15 +230,14 @@ V1 PostgreSQL ── pg_dump/pg_restore ──→ RDS PostgreSQL
   - `binlog_expire_logs_seconds=2592000` — 30일
   - `binlog_transaction_compression=OFF`
 - PostgreSQL `18.6`
-  - DB명: `needu_vector`
   - `vector 0.8.1`
   - 현재 `wal_level=replica`
   - Dump/Restore 방식을 사용하므로 `logical` 변경과 재시작은 필요하지 않음
 
 #### V2 RDS 기준
 
-- MySQL `8.4.11`, DB명 `needu`
-- PostgreSQL `18.6`, DB명 `needu_vector`
+- MySQL `8.4.11`
+- PostgreSQL `18.6`
 - 두 RDS 모두 Private Subnet에 배치
 
 ### 4.2 데이터 규모와 객체
