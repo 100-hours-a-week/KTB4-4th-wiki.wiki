@@ -271,14 +271,6 @@ DMS 중지 이후 V2 MySQL에서 정책 변환 및 COMMIT을 완료했다.
 
 > 행 수 일치만으로 모든 행의 값이 동일하다고 판단할 수는 없다. 이번 리허설에서는 행 수와 주요 DB 구조의 정상 복원을 확인했다.
 
-### 5.4 검증 증빙
-
-**[SQL/로그 캡처 ③ — PostgreSQL 행 수 및 인덱스 검증]**
-
-- V1/V2 테이블별 행 수
-- Restore 완료 결과
-- pgvector 및 HNSW 확인 결과
-
 ---
 
 ## 6. Write Freeze 동작 검증
@@ -347,6 +339,8 @@ Write Freeze 적용 6초 후 CSRF 발급 요청이 503을 반환했다.
 ### 6.5 모니터링 증빙
 
 **[Grafana/Loki 캡처 ④ — Nginx HTTP 상태 코드 및 요청량]**
+<img width="1224" height="261" alt="image" src="https://github.com/user-attachments/assets/85593572-4098-4320-a42b-5d6fe2d1d154" />
+<img width="1212" height="253" alt="image" src="https://github.com/user-attachments/assets/991c524f-9822-4d73-bc86-77ac76e331d4" />
 
 - 조회 구간: 16:55~17:25 KST
 - 지표: HTTP 2xx/4xx/5xx, RPS
@@ -414,6 +408,7 @@ DMS 중지 이후 p95는 17.55ms, DNS 전환 이후 V1 직접 요청의 p95는 1
 ### 7.5 Grafana 증빙
 
 **[Grafana 캡처 ⑤ — V1 HTTP RPS]**
+<img width="396" height="264" alt="image" src="https://github.com/user-attachments/assets/90c257b0-ba12-4251-a974-2480b5dd288d" />
 
 - 조회 구간: 16:55~18:25 KST
 - 지표: 초당 HTTP 요청 수
@@ -421,12 +416,14 @@ DMS 중지 이후 p95는 17.55ms, DNS 전환 이후 V1 직접 요청의 p95는 1
 - 기준선: Freeze / DMS 중지 / DNS 전환
 
 **[Grafana 캡처 ⑥ — V1 HTTP p95/p99]**
+<img width="1208" height="711" alt="image" src="https://github.com/user-attachments/assets/d84811cb-b96b-4849-b7bd-4644ca1d4fd6" />
 
 - 조회 구간: 16:55~18:25 KST
 - 지표: HTTP 응답시간 p95, p99
 - 확인 목적: 전환 단계별 지연 증가 여부
 
 **[Grafana 캡처 ⑦ — V1 HTTP 실패율]**
+<img width="1208" height="709" alt="image" src="https://github.com/user-attachments/assets/1b9676dd-bc41-4861-87e7-2e48eacef36d" />
 
 - 조회 구간: 16:55~18:25 KST
 - 지표: HTTP 실패율 또는 5xx
@@ -468,12 +465,15 @@ DNS 전환 이전 `v2.needu.gift`를 대상으로 Smoke Test를 실행했다.
 ### 8.3 Grafana 증빙
 
 **[Grafana 캡처 ⑧ — ECS Running/Pending Task]**
+<img width="600" height="260" alt="image" src="https://github.com/user-attachments/assets/eb261843-60f3-4b9f-ae4a-fc32027715fe" />
+<img width="602" height="265" alt="image" src="https://github.com/user-attachments/assets/11800733-a374-45b3-8ba8-07877328587a" />
 
 - 조회 구간: 17:10~17:45 KST
 - 지표: RunningTaskCount, PendingTaskCount
 - 확인 목적: ECS 정상 기동 및 유지 여부
 
 **[Grafana 캡처 ⑨ — ALB Target Group Healthy Host]**
+<img width="597" height="263" alt="image" src="https://github.com/user-attachments/assets/2c0db3c1-64b4-41a5-ba04-4c153fd54104" />
 
 - 조회 구간: 17:10~17:45 KST
 - 지표: HealthyHostCount, UnHealthyHostCount
@@ -538,7 +538,7 @@ DNS 전환 이후 V2 ALB RequestCount 증가를 확인했다.
 - 확인 목적: V2로 실제 트래픽이 유입됐는지 검증
 
 **[Grafana 캡처 ⑪ — V2 ALB/Target 5xx]**
-
+<img width="583" height="258" alt="image" src="https://github.com/user-attachments/assets/ba557b52-4411-4d46-9bdc-cec7cb8ee6b3" />
 - 조회 구간: 16:45~17:45 KST
 - 지표: HTTPCode_ELB_5XX_Count, HTTPCode_Target_5XX_Count
 - 확인 목적: 전환 전 오류와 전환 후 정상 상태 구분
