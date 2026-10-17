@@ -218,6 +218,7 @@ DMS 중지 이후 V2 MySQL에서 정책 변환 및 COMMIT을 완료했다.
 ### 4.4 모니터링 증빙
 
 **[Grafana/CloudWatch 캡처 ① — DMS CDC Latency]**
+<img width="1210" height="267" alt="image" src="https://github.com/user-attachments/assets/5425d062-a21c-4268-baf5-cde45db181cb" />
 
 - 조회 구간: 2026-10-17 16:50~17:10 KST
 - 지표: CDCLatencySource, CDCLatencyTarget
@@ -225,6 +226,7 @@ DMS 중지 이후 V2 MySQL에서 정책 변환 및 COMMIT을 완료했다.
 - DMS 지표가 Grafana에 없다면 CloudWatch 화면 사용
 
 **[DMS 콘솔 캡처 ② — Table Statistics / Validation]**
+<img width="791" height="336" alt="image" src="https://github.com/user-attachments/assets/094b4fb6-60f5-4975-a448-7439e458746a" />
 
 - 7개 테이블 Completed / Validated
 - Validation 실패·대기·중단 0건
