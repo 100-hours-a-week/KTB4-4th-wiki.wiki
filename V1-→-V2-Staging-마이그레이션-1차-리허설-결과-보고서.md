@@ -473,6 +473,7 @@ DNS 전환 이전 `v2.needu.gift`를 대상으로 Smoke Test를 실행했다.
 - 확인 목적: ECS 정상 기동 및 유지 여부
 
 **[Grafana 캡처 ⑨ — ALB Target Group Healthy Host]**
+
 <img width="597" height="263" alt="image" src="https://github.com/user-attachments/assets/2c0db3c1-64b4-41a5-ba04-4c153fd54104" />
 
 - 조회 구간: 17:10~17:45 KST
@@ -538,7 +539,9 @@ DNS 전환 이후 V2 ALB RequestCount 증가를 확인했다.
 - 확인 목적: V2로 실제 트래픽이 유입됐는지 검증
 
 **[Grafana 캡처 ⑪ — V2 ALB/Target 5xx]**
+
 <img width="583" height="258" alt="image" src="https://github.com/user-attachments/assets/ba557b52-4411-4d46-9bdc-cec7cb8ee6b3" />
+
 - 조회 구간: 16:45~17:45 KST
 - 지표: HTTPCode_ELB_5XX_Count, HTTPCode_Target_5XX_Count
 - 확인 목적: 전환 전 오류와 전환 후 정상 상태 구분
