@@ -222,10 +222,13 @@ DMS 중지 이후 V2 MySQL에서 정책 변환 및 COMMIT을 완료했다.
 
 - 조회 구간: 2026-10-17 16:50~17:10 KST
 - 지표: CDCLatencySource, CDCLatencyTarget
+- CDCLatencySource: V1 MySQL에서 발생한 변경 사항을 DMS가 읽어오는 데 얼마나 지연되는지
+- CDCLatencyTarget: V1 MySQL의 변경 사항이 V2 RDS에 반영되기까지 얼마나 지연되는지
 - 확인 목적: CDC 지연이 0~4초 수준으로 안정적으로 유지됐는지 확인
 - DMS 지표가 Grafana에 없다면 CloudWatch 화면 사용
 
 **[DMS 콘솔 캡처 ② — Table Statistics / Validation]**
+
 <img width="791" height="336" alt="image" src="https://github.com/user-attachments/assets/094b4fb6-60f5-4975-a448-7439e458746a" />
 
 - 7개 테이블 Completed / Validated
@@ -408,6 +411,7 @@ DMS 중지 이후 p95는 17.55ms, DNS 전환 이후 V1 직접 요청의 p95는 1
 ### 7.5 Grafana 증빙
 
 **[Grafana 캡처 ⑤ — V1 HTTP RPS]**
+
 <img width="396" height="264" alt="image" src="https://github.com/user-attachments/assets/90c257b0-ba12-4251-a974-2480b5dd288d" />
 
 - 조회 구간: 16:55~18:25 KST
@@ -416,6 +420,7 @@ DMS 중지 이후 p95는 17.55ms, DNS 전환 이후 V1 직접 요청의 p95는 1
 - 기준선: Freeze / DMS 중지 / DNS 전환
 
 **[Grafana 캡처 ⑥ — V1 HTTP p95/p99]**
+
 <img width="1208" height="711" alt="image" src="https://github.com/user-attachments/assets/d84811cb-b96b-4849-b7bd-4644ca1d4fd6" />
 
 - 조회 구간: 16:55~18:25 KST
@@ -423,6 +428,7 @@ DMS 중지 이후 p95는 17.55ms, DNS 전환 이후 V1 직접 요청의 p95는 1
 - 확인 목적: 전환 단계별 지연 증가 여부
 
 **[Grafana 캡처 ⑦ — V1 HTTP 실패율]**
+
 <img width="1208" height="709" alt="image" src="https://github.com/user-attachments/assets/1b9676dd-bc41-4861-87e7-2e48eacef36d" />
 
 - 조회 구간: 16:55~18:25 KST
@@ -465,6 +471,7 @@ DNS 전환 이전 `v2.needu.gift`를 대상으로 Smoke Test를 실행했다.
 ### 8.3 Grafana 증빙
 
 **[Grafana 캡처 ⑧ — ECS Running/Pending Task]**
+
 <img width="600" height="260" alt="image" src="https://github.com/user-attachments/assets/eb261843-60f3-4b9f-ae4a-fc32027715fe" />
 <img width="602" height="265" alt="image" src="https://github.com/user-attachments/assets/11800733-a374-45b3-8ba8-07877328587a" />
 
@@ -598,6 +605,9 @@ T9 전환 검증 완료 후 테스트 계정으로 Kakao 로그인을 수행했�
 - revoked_at
 
 **[Grafana 캡처 ⑬ — 로그인 구간 ALB RequestCount 및 5xx]**
+
+<img width="598" height="260" alt="image" src="https://github.com/user-attachments/assets/5b3a0002-df78-4b69-8cf6-cced0a332fcb" />
+
 
 - 조회 구간: 17:35~17:45 KST
 - 확인 목적: 로그인 요청 시 ALB 트래픽 증가 및 오류 부재 확인
