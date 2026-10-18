@@ -14,10 +14,11 @@
 9. [Post-Cutover Smoke Test](#9-post-cutover-smoke-test)
 10. [로그인 및 V2 쓰기 검증](#10-로그인-및-v2-쓰기-검증)
 11. [Write Freeze 지속 시간 및 개선 효과](#11-write-freeze-지속-시간-및-개선-효과)
-12. [발견된 문제 및 원인 분석](#12-발견된-문제-및-원인-분석)
-13. [한계 및 미검증 항목](#13-한계-및-미검증-항목)
-14. [5차 최종 리허설 개선 계획](#14-5차-최종-리허설-개선-계획)
-15. [최종 결론](#15-최종-결론)
+12. [모니터링 및 관측성 검증](#12-모니터링-및-관측성-검증)
+13. [발견된 문제 및 원인 분석](#13-발견된-문제-및-원인-분석)
+14. [한계 및 미검증 항목](#14-한계-및-미검증-항목)
+15. [5차 최종 리허설 개선 계획](#15-5차-최종-리허설-개선-계획)
+16. [최종 결론](#16-최종-결론)
 
 ---
 
@@ -119,6 +120,8 @@ V1에서 V2 Staging 환경으로의 데이터베이스 및 트래픽 전환 과�
 
 ### 2.4 자동화 워크플로우
 
+관련 워크플로우는 다음과 같다.
+
 - Staging Migration Preflight
 - Staging Migration Cutover
 - Staging ALB Cutover
@@ -217,6 +220,17 @@ Cutover Job은 성공했으나, 로그인 문제 발생 이후 MySQL 초기화 �
 
 **MySQL 최종 데이터 정합성: 별도 검증 결과 확인 필요**
 
+### 4.5 모니터링 증빙
+
+**[Grafana/CloudWatch 캡처 ① — DMS CDC Latency]**
+
+<img width="1169" height="292" alt="image" src="https://github.com/user-attachments/assets/4317a9eb-0c40-4ead-9c5b-3db1a16ff392" />
+
+- 조회 구간: 2026-10-18 15:35~15:50 KST
+- 지표: CDCLatencySource, CDCLatencyTarget
+- 확인 목적: Cutover 이전 CDC 지연 상태 및 DMS 중지 전후 변화 확인
+
+
 ---
 
 ## 5. PostgreSQL 마이그레이션 검증
@@ -302,6 +316,22 @@ V2에서 신규 쓰기가 발생한 이후에는 단순 V1 롤백 시 데이터 
 
 이번 실행에서는 Cutover Job이 성공했으며 Gate OFF까지 완료했다.
 
+### 6.5 자동화 증빙
+
+**[GitHub Actions 캡처 ② — Staging Migration Cutover]**
+
+<img width="739" height="281" alt="image" src="https://github.com/user-attachments/assets/88147ec3-23bb-4393-86a2-1c7f86013c75" />
+
+
+- Workflow: Staging Migration Cutover
+- Preflight: PASS
+- Cutover Job: SUCCESS
+- Write Gate ON: 15:43:49 KST
+- Write Gate OFF: 15:44:48 KST
+- Write Freeze: 59초
+
+
+
 ---
 
 ## 7. k6 Pre-Cutover 조회 부하 테스트
@@ -343,6 +373,28 @@ p95는 27.798ms, p99는 56.956ms로 측정됐다.
 따라서 Cutover 이전 서비스의 조회 기능이 정상적으로 동작하는 것을 확인했다.
 
 단, 해당 테스트는 Cutover 이전에 종료됐으므로 실제 Gate ON~OFF 구간의 서비스 가용성을 입증하지는 않는다.
+
+### 7.4 모니터링 증빙
+
+**[Grafana 캡처 ③ — Pre-Cutover k6 HTTP RPS]**
+
+<img width="379" height="289" alt="image" src="https://github.com/user-attachments/assets/ba0100f9-0906-4f23-a10c-be8b5b2f6b62" />
+
+
+- 조회 구간: Cutover 이전 5분
+- 지표: HTTP RPS
+- 목적: 10 RPS 부하 유지 여부 확인
+
+
+**[Grafana 캡처 ④ — k6 HTTP p95/p99 및 실패율]**
+
+<img width="1175" height="690" alt="image" src="https://github.com/user-attachments/assets/efe6b30e-c7ea-44ac-865e-b406b08b5a3e" />
+
+- 조회 구간: Cutover 이전 5분
+- 지표: p95, p99, HTTP 실패율
+- 목적: 전환 이전 조회 성능 및 오류 여부 확인
+
+
 
 ---
 
@@ -388,6 +440,29 @@ ALB HTTPS Listener Rule 조회 결과, 쓰기 API를 차단하는 fixed-response
 - Write Gate OFF
 
 **판정: PASS**
+
+### 8.5 모니터링 증빙
+
+**[Grafana 캡처 ⑤ — V2 ALB RequestCount]**
+
+<img width="1177" height="694" alt="image" src="https://github.com/user-attachments/assets/4cc02b6e-3f59-4ebf-9b1e-ac08709b22c6" />
+
+- 조회 구간: 2026-10-18 15:35~16:00 KST
+- 지표: RequestCount
+- 대상: V2 ALB 및 Target Group
+- 목적: Cutover 이후 V2로 요청이 유입됐는지 확인
+
+[Grafana 캡처 추가]
+
+**[Grafana 캡처 ⑥ — ALB/Target 5xx]**
+
+<img width="581" height="287" alt="image" src="https://github.com/user-attachments/assets/f4aeae8e-5cdb-485c-bc13-7f5d28cc5d48" />
+
+
+- 조회 구간: 2026-10-18 15:35~16:00 KST
+- 지표: HTTPCode_ELB_5XX_Count, HTTPCode_Target_5XX_Count
+- 목적: Cutover 전후 ALB 및 애플리케이션 오류 확인
+
 
 ---
 
@@ -516,97 +591,357 @@ Cutover 중 지속적으로 실행된 k6 조회 테스트 결과가 없으므로
 
 ---
 
-## 12. 발견된 문제 및 원인 분석
+## 12. 모니터링 및 관측성 검증
 
-### 12.1 MySQL 초기화 후 SQL 실행 누락
+### 12.1 모니터링 목적
 
-**현상**
+4차 리허설에서는 Cutover 자동화 실행 시점과 인프라 상태를 비교하기 위해 Grafana 및 CloudWatch 지표를 활용한다.
 
-Cutover 이후 로그인 실패 현상이 발생했다.
+주요 확인 대상은 다음과 같다.
 
-**원인**
+1. DMS CDC 지연 및 중지 상태
+2. ALB RequestCount 및 5xx
+3. ALB Target Group Healthy 상태
+4. ECS Running/Pending Task
+5. V1 Nginx HTTP 요청량 및 상태 코드
+
+조회 기준 구간은 2026-10-18 15:35~16:00 KST로 설정한다.
+
+기준 이벤트는 다음과 같다.
+
+| 이벤트 | 시각(KST) |
+| --- | --- |
+| Preflight PASS | 15:42:23 |
+| Write Gate ON | 15:43:49 |
+| Write Gate OFF | 15:44:48 |
+
+### 12.2 DMS CDC Latency
+
+#### 12.2.1 확인 지표
+
+- CDCLatencySource
+- CDCLatencyTarget
+- DMS Replication Task 상태
+
+조회 구간: 2026-10-18 15:35~15:50 KST
+
+#### 12.2.2 확인 목적
+
+Write Gate 적용 이전 MySQL CDC 지연이 안정적으로 유지됐는지 확인한다.
+
+또한 Gate ON 이후 최종 CDC 동기화 및 DMS 중지 시점의 변화를 확인한다.
+
+#### 12.2.3 관측 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| CDC Source Latency | Grafana 확인 필요 |
+| CDC Target Latency | Grafana 확인 필요 |
+| Cutover 직전 지연 상태 | 확인 필요 |
+| DMS 중지 시점 | Workflow 로그와 대조 필요 |
+| Cutover Job | SUCCESS |
+
+**[Grafana/CloudWatch 캡처 ⑦ — DMS CDC Latency]**
+
+<img width="1175" height="291" alt="image" src="https://github.com/user-attachments/assets/a27c88eb-34e8-4695-b44e-ce87accabcc6" />
+
+**판정: Cutover 자동화 성공 확인 / 세부 지표 확인 필요**
+
+### 12.3 ALB RequestCount 및 5xx
+
+#### 12.3.1 확인 지표
+
+- RequestCount
+- HTTPCode_ELB_5XX_Count
+- HTTPCode_Target_5XX_Count
+
+조회 구간: 2026-10-18 15:35~16:00 KST
+
+#### 12.3.2 확인 목적
+
+Cutover 전후 ALB로 유입된 요청량과 오류 발생 여부를 확인한다.
+
+특히 ALB 자체에서 발생한 5xx와 Backend Target에서 발생한 5xx를 구분한다.
+
+#### 12.3.3 관측 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| Cutover 이전 RequestCount | 확인 필요 |
+| Cutover 이후 RequestCount | 확인 필요 |
+| ALB 5xx | 확인 필요 |
+| Target 5xx | 확인 필요 |
+| ALB 최종 라우팅 | V2 100% 확인 |
+
+**[Grafana 캡처 ⑧ — ALB RequestCount]**
+
+<img width="1173" height="686" alt="image" src="https://github.com/user-attachments/assets/fe98c14b-eca5-494b-9092-8f8ee2acd5b7" />
+
+**[Grafana 캡처 ⑨ — ALB/Target 5xx]**
+
+<img width="578" height="287" alt="image" src="https://github.com/user-attachments/assets/fd65b7a9-54fd-4727-85c6-f85271c3d460" />
+
+> ALB가 Write Gate로 직접 반환한 fixed-response 503은 Target 5xx로 집계되지 않는다. 따라서 ALB/Target 5xx 그래프만으로 쓰기 차단 요청 수를 정확히 확인할 수는 없다.
+
+**판정: ALB 라우팅 전환 PASS / 요청량 및 오류 지표 확인 필요**
+
+### 12.4 ALB Target Health
+
+#### 12.4.1 확인 지표
+
+- HealthyHostCount
+- UnHealthyHostCount
+
+대상 Target Group:
+
+- needu-staging-fe
+- needu-staging-be
+
+조회 구간: 2026-10-18 15:35~16:00 KST
+
+#### 12.4.2 확인 목적
+
+Cutover 이전 V2 Target Group이 Healthy 상태였는지 확인한다.
+
+또한 트래픽 전환 과정에서 Healthy Target이 유지됐는지 검증한다.
+
+#### 12.4.3 관측 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| FE HealthyHostCount | 확인 필요 |
+| BE HealthyHostCount | 확인 필요 |
+| FE UnHealthyHostCount | 확인 필요 |
+| BE UnHealthyHostCount | 확인 필요 |
+| Cutover Workflow | Target Health 검증 후 SUCCESS |
+
+**[Grafana 캡처 ⑩ — ALB Target Group Health]**
+
+<img width="582" height="290" alt="image" src="https://github.com/user-attachments/assets/950d5b33-895e-4acc-acee-90cab7244d96" />
+
+**판정: Workflow 검증 PASS / 시계열 지표 확인 필요**
+
+### 12.5 ECS Running/Pending Task
+
+#### 12.5.1 확인 지표
+
+- RunningTaskCount
+- PendingTaskCount
+- CPUUtilization
+- MemoryUtilization
+
+대상:
+
+- Staging Frontend ECS Service
+- Staging Backend ECS Service
+- Staging AI ECS Service
+
+조회 구간: 2026-10-18 15:35~16:00 KST
+
+#### 12.5.2 확인 목적
+
+Cutover 과정에서 ECS Task가 정상적으로 유지됐는지 확인한다.
+
+또한 트래픽 전환으로 인한 Task 재시작, Pending 증가 및 리소스 사용량 변화를 관측한다.
+
+#### 12.5.3 관측 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| FE RunningTaskCount | 확인 필요 |
+| BE RunningTaskCount | 확인 필요 |
+| AI RunningTaskCount | 확인 필요 |
+| PendingTaskCount | 확인 필요 |
+| CPUUtilization | 확인 필요 |
+| MemoryUtilization | 확인 필요 |
+
+**[Grafana 캡처 ⑪ — ECS Running/Pending Task]**
+
+<img width="579" height="289" alt="image" src="https://github.com/user-attachments/assets/b49d0a73-fa7d-4fee-b0cb-926e9ad1fcf5" />
+
+<img width="582" height="292" alt="image" src="https://github.com/user-attachments/assets/bc0f1881-6a46-4bfc-898b-df85774a0036" />
+
+
+[Grafana 캡처 추가]
+
+**판정: 시계열 지표 확인 필요**
+
+### 12.6 V1 Nginx RPS 및 HTTP 상태 코드
+
+#### 12.6.1 확인 지표
+
+- HTTP RPS
+- HTTP 2xx
+- HTTP 4xx
+- HTTP 5xx
+
+조회 구간: 2026-10-18 15:35~16:00 KST
+
+#### 12.6.2 확인 목적
+
+ALB V1 → V2 전환 전후 V1 Nginx에 유입되는 요청량 변화를 확인한다.
+
+또한 Cutover 중 HTTP 503 발생 여부를 확인해 쓰기 차단과 실제 서비스 오류를 구분한다.
+
+#### 12.6.3 관측 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| Cutover 이전 V1 RPS | 확인 필요 |
+| Cutover 이후 V1 RPS | 확인 필요 |
+| HTTP 5xx | 확인 필요 |
+| Write Gate 관련 503 | ALB 및 Nginx 로그 구분 필요 |
+
+**[Grafana 캡처 ⑫ — V1 Nginx RPS 및 HTTP 상태 코드]**
+
+<img width="579" height="290" alt="image" src="https://github.com/user-attachments/assets/28762777-e800-4432-8c82-c58c3f6b3270" />
+
+
+<img width="380" height="292" alt="image" src="https://github.com/user-attachments/assets/40579c60-ab6f-492d-a29f-c8ee36ea65a4" />
+
+
+> ALB에서 직접 반환한 503은 V1 Nginx까지 전달되지 않으므로 Nginx Access Log에 기록되지 않을 수 있다.
+
+**판정: Grafana 및 로그 확인 필요**
+
+### 12.7 관측성 검증 요약
+
+| 모니터링 항목 | 검증 목적 | 현재 상태 |
+| --- | --- | --- |
+| DMS CDC Latency | 최종 동기화 상태 | 세부 지표 확인 필요 |
+| ALB RequestCount | V2 트래픽 유입 | 최종 라우팅 확인, 지표 확인 필요 |
+| ALB/Target 5xx | 전환 중 오류 여부 | 확인 필요 |
+| ALB Target Health | Healthy Target 유지 | Workflow PASS, 지표 확인 필요 |
+| ECS Running/Pending | Task 정상 유지 | 확인 필요 |
+| Nginx RPS/HTTP Code | V1 트래픽 변화 | 확인 필요 |
+| Write Gate ON/OFF | 쓰기 차단 지속 시간 | 59초, PASS |
+
+---
+
+## 13. 발견된 문제 및 원인 분석
+
+### 13.1 MySQL 초기화 후 SQL 실행 누락
+
+#### 13.1.1 현상
+
+Cutover Workflow는 성공했지만, 전환 이후 로그인 실패 현상이 발생했다.
+
+#### 13.1.2 원인
 
 MySQL 초기화 이후 필요한 SQL 실행이 누락된 것으로 확인됐다.
 
-**조치**
+현재 확인된 내용만으로는 누락된 SQL이 리허설 사전 준비용인지, 실제 Cutover 과정에서 필수적으로 실행해야 하는 SQL인지 구분되지 않는다.
+
+#### 13.1.3 조치
 
 누락된 SQL을 적용한 뒤 로그인 정상 동작을 확인했다.
 
-**개선 방향**
+#### 13.1.4 개선 방향
 
 - MySQL 초기화 및 필수 SQL 실행 순서 명문화
-- Preflight에서 사용자 상태 및 로그인 관련 데이터 검증
-- 필수 SQL 실행 누락 시 Cutover 진행 차단
-- Cutover 이후 별도 수동 수정 없이 로그인 성공 여부 확인
+- 리허설 사전 준비용 SQL과 Cutover 정책 변환 SQL 구분
+- Preflight에서 필수 데이터 및 사용자 상태 검증
+- SQL 실행 누락 시 Cutover 진행 차단
+- Cutover 이후 별도 수동 수정 없이 로그인 정상 동작 확인
 
-### 12.2 k6 Threshold 판정 문제
+### 13.2 k6 Threshold 판정 문제
 
-**현상**
+#### 13.2.1 현상
 
-k6 실행 결과의 Threshold 판정이 false로 출력됐다.
+k6 Summary에서 Threshold 판정이 false로 출력됐다.
 
-그러나 실제 Summary 값은 다음과 같았다.
+그러나 실제 측정값은 다음과 같았다.
 
-- Pre-Cutover HTTP 실패율 0%
-- Pre-Cutover Checks 6,002/6,002
-- Post-Cutover HTTP 실패율 0%
-- Post-Cutover Checks 8/8
-- k6 종료 코드 0
+| 항목 | 결과 |
+| --- | --- |
+| Pre-Cutover HTTP 실패율 | 0% |
+| Pre-Cutover Checks | 6,002/6,002 |
+| Post-Cutover HTTP 실패율 | 0% |
+| Post-Cutover Checks | 8/8 |
+| Dropped iterations | 0 |
+| k6 종료 코드 | 0 |
 
-**분석**
+#### 13.2.2 분석
 
 실제 측정 지표와 Threshold 판정 결과가 일치하지 않았다.
 
 현재 결과만으로 Threshold false의 정확한 원인을 확정할 수 없다.
 
-**개선 방향**
+#### 13.2.3 개선 방향
 
-- k6 Threshold 정의 및 Summary 변환 로직 확인
-- 실행 버전과 결과 파일 형식 검증
-- 원본 메트릭과 Threshold 판정 비교
-- 자동 PASS/FAIL 판정 신뢰성 확보
+- k6 Threshold 정의 확인
+- k6 실행 버전 및 Summary JSON 구조 확인
+- Threshold 판정 로직 검증
+- 원본 측정값과 자동 PASS/FAIL 결과 비교
 
-### 12.3 Cutover 중 서비스 가용성 측정 부족
+### 13.3 Cutover 중 서비스 가용성 측정 부족
 
-**현상**
+#### 13.3.1 현상
 
-Cutover 이전과 이후의 조회 API 정상 동작은 확인했지만, Gate ON~OFF 구간에 지속적으로 발생시킨 요청의 결과가 없다.
+Cutover 이전과 이후의 k6 테스트는 정상적으로 완료됐다.
 
-**개선 방향**
+하지만 Gate ON~OFF 구간에서 지속적으로 조회 요청을 발생시킨 테스트 결과가 없다.
 
-5차에서는 Cutover 시작 이전부터 완료 이후까지 읽기 API를 지속 호출한다.
+#### 13.3.2 영향
 
-HTTP 5xx, 요청 실패율, p95/p99 및 실패 발생 시각을 기록하고, 쓰기 Gate에 의해 의도적으로 발생하는 503과 읽기 서비스 장애를 구분한다.
+Write Freeze 59초는 확인됐지만, 실제 읽기 서비스가 중단됐는지 여부는 판단할 수 없다.
+
+#### 13.3.3 개선 방향
+
+5차에서는 Cutover 시작 이전부터 완료 이후까지 k6 조회 부하를 지속 실행한다.
+
+다음 지표를 수집한다.
+
+- HTTP 요청 성공률
+- HTTP 5xx 발생 건수
+- p95/p99 응답시간
+- 실패 발생 시각
+- 연속 실패 지속 시간
+- 의도적인 쓰기 차단 503과 실제 읽기 장애 구분
+
+### 13.4 관측성 증빙 부족
+
+#### 13.4.1 현상
+
+GitHub Actions Job Summary와 k6 Summary는 확보했지만, Cutover 시점의 Grafana 지표는 추가 확인이 필요하다.
+
+#### 13.4.2 개선 방향
+
+- Grafana에 Gate ON/OFF 시각 표시
+- DMS CDC Latency 및 ALB 5xx 그래프 확보
+- ALB Target Group별 HealthyHostCount 확인
+- ECS Task 수 및 리소스 사용량 비교
+- k6 Summary와 Grafana 지표 대조
 
 ---
 
-## 13. 한계 및 미검증 항목
+## 14. 한계 및 미검증 항목
 
-### 13.1 RPO 0 미확정
+### 14.1 RPO 0 미확정
 
 DMS 및 PostgreSQL 복원 검증을 수행했지만, V1에서 성공 응답을 받은 모든 쓰기 요청과 V2 저장 결과를 전수 대조하지 않았다.
 
 따라서 RPO 0은 확정할 수 없다.
 
-### 13.2 Cutover 중 읽기 서비스 가용성
+### 14.2 Cutover 중 읽기 서비스 가용성
 
 Pre-Cutover 및 Post-Cutover k6 결과는 정상이다.
 
 그러나 Gate ON~OFF 동안 지속적으로 읽기 요청을 발생시킨 테스트가 없어 실제 서비스 전체 중단 여부를 확정할 수 없다.
 
-### 13.3 Write Gate 차단 완전성
+### 14.3 Write Gate 차단 완전성
 
 ALB Write Gate ON/OFF 자동화와 최종 OFF 상태는 확인했다.
 
 다만 대표 POST/PUT/PATCH/DELETE 요청에 대해 차단 중 HTTP 503을 반환했는지에 대한 개별 증빙은 확보되지 않았다.
 
-### 13.4 DB 최종 데이터 정합성
+### 14.4 DB 최종 데이터 정합성
 
 MySQL DMS 및 PostgreSQL 복원은 사전 검증을 통과했다.
 
 그러나 Cutover 이후 최종 데이터 정합성 및 실제 신규 쓰기 반영 결과는 별도 확인이 필요하다.
 
-### 13.5 롤백 제한
+### 14.5 롤백 제한
 
 V2에서 신규 쓰기가 발생한 이후에는 단순히 ALB 가중치를 V1로 되돌리면 데이터 불일치가 발생할 수 있다.
 
@@ -614,7 +949,9 @@ V2에서 신규 쓰기가 발생한 이후에는 단순히 ALB 가중치를 V1�
 
 ---
 
-## 14. 5차 최종 리허설 개선 계획
+## 15. 5차 최종 리허설 개선 계획
+
+### 15.1 개선 항목
 
 | 개선 항목 | 적용 방향 | 검증 기준 |
 | --- | --- | --- |
@@ -629,13 +966,43 @@ V2에서 신규 쓰기가 발생한 이후에는 단순히 ALB 가중치를 V1�
 | 쓰기 재개 | 실제 API 및 DB 반영 검증 | Gate OFF 이후 INSERT/UPDATE 성공 |
 | 로그인 | 별도 수동 수정 없는 인증 성공 | 로그인 정상 |
 | k6 Threshold | 판정 로직 수정 | Summary와 판정 일치 |
+| 모니터링 | Grafana/CloudWatch 지표 확보 | Cutover 시점별 증빙 |
 | 롤백 | V2 쓰기 전후 정책 분리 | 데이터 유실 방지 |
+
+### 15.2 Prod 환경 및 워크플로우 구성
+
+4차 Staging Cutover 자동화 검증 결과를 바탕으로 Prod 환경을 구성한다.
+
+Prod 환경에 적용할 주요 항목은 다음과 같다.
+
+1. Prod ECS/RDS/ALB 설정 검증
+2. Prod Preflight Workflow 구성
+3. Prod Cutover Workflow 구성
+4. Prod Write Gate 및 ALB 전환 절차 검증
+5. Prod DMS 및 DB 접근 권한 검증
+6. 최종 리허설 후 운영 전환 승인
 
 Prod 전환을 위한 최종 리허설에서는 운영 DB와 운영 도메인에 영향을 주지 않는 격리된 환경에서 동일한 절차를 검증해야 한다.
 
+### 15.3 5차 최종 리허설 종료 기준
+
+다음 조건을 모두 만족해야 최종 PASS로 판정한다.
+
+- Preflight PASS
+- DMS CDC 최종 동기화 확인
+- PostgreSQL 복원 및 데이터 정합성 확인
+- Write Freeze 120초 이내
+- ALB FE/BE V2 100% 전환
+- Write Gate OFF 확인
+- Cutover 중 읽기 API 가용성 측정 완료
+- 로그인 및 핵심 기능 정상 동작
+- V2 DB 신규 쓰기 반영 확인
+- 별도 수동 수정 없이 Cutover 완료
+- 최종 데이터 정합성 검증 완료
+
 ---
 
-## 15. 최종 결론
+## 16. 최종 결론
 
 2026년 10월 18일 진행한 V1 → V2 Staging 마이그레이션 4차 리허설에서는 GitHub Actions 기반 Preflight 및 Cutover 자동화의 정상 실행을 확인했다.
 
