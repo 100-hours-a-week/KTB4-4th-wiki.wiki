@@ -656,7 +656,7 @@ Freeze/Gate → DMS Stopped 구간은 **4분 55초 단축**됐다.
 - Dropped Iterations 57건
 
 **[증빙 ② — k6 구간별 HTTP 실패]**
-<img width="1206" height="715" alt="image" src="https://github.com/user-attachments/assets/62533df1-8f61-446b-9b5b-306950a757ac" />
+<img width="899" height="355" alt="image" src="https://github.com/user-attachments/assets/7ba56beb-f7c0-4062-8fa5-4175d5fbcf18" />
 
 - Gate ON: 22:41:30
 - Gate OFF: 22:52:00
