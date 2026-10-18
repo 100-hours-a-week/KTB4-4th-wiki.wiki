@@ -37,8 +37,8 @@ M14 - [데이터베이스 무중단 마이그레이션](https://github.com/100-h
 - [1차 리허설 시나리오](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/1%EC%B0%A8-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EB%A6%AC%ED%97%88%EC%84%A4-%EC%8B%9C%EB%82%98%EB%A6%AC%EC%98%A4)
 - [1차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/V1-%E2%86%92-V2-Staging-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-1%EC%B0%A8-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
 - [2차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/NeedU-V1-%E2%86%92-V2-2%EC%B0%A8-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
-
-
+- [3차 리허설 결과]()
+- [4차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/V1-%E2%86%92-V2-Staging-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-4%EC%B0%A8-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
 
 M15 - [IaC 도입 및 확장된 인프라 구조 문서화](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/IaC-%EB%8F%84%EC%9E%85-%EB%B0%8F-%ED%99%95%EC%9E%A5%EB%90%9C-%EC%9D%B8%ED%94%84%EB%9D%BC-%EA%B5%AC%EC%A1%B0-%EB%AC%B8%EC%84%9C%ED%99%94)
 
