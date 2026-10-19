@@ -39,6 +39,7 @@ M14 - [데이터베이스 무중단 마이그레이션](https://github.com/100-h
 - [2차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/NeedU-V1-%E2%86%92-V2-2%EC%B0%A8-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
 - [3차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/V1-%E2%86%92-V2-Staging-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-3%EC%B0%A8-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC#8-gate-off-%EC%9D%B4%ED%9B%84-%EC%A1%B0%ED%9A%8C-api-%EB%B3%B5%EA%B5%AC-%EA%B2%80%EC%A6%9D)
 - [4차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/V1-%E2%86%92-V2-Staging-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-4%EC%B0%A8-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
+- [5차 리허설 결과](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/NeedU-V1-%E2%86%92-V2-5%EC%B0%A8-Production-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
 - [V1->V2 마이그레이션](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/NeedU-V1-%E2%86%92-V2-Production-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
 
 
