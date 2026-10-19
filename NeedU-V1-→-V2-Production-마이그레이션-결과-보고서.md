@@ -1,3 +1,4 @@
+
 # NeedU V1 → V2 Production 마이그레이션 결과 보고서
 
 ## 목차
@@ -65,6 +66,11 @@
 | DMS CDC | 15:18 시작 보고 | 지연 감소 확인 |
 | PostgreSQL Dump/Restore | 4개 테이블 복원 완료 | PASS |
 | PostgreSQL 행 수 비교 | V1/V2 동일, 총 28,259행 | PASS |
+| PostgreSQL PK 및 스키마 | 4개 테이블 구조 일치 | PASS |
+| PostgreSQL 전체 데이터 해시 | 4개 테이블 모두 일치 | PASS |
+| PostgreSQL 문서 생성 시각 | V1/V2 동일, Dump 이후 생성 시각 문서 0건(V1) | PASS |
+| PostgreSQL Cutover 이후 데이터 정합성 | 28,259행 전체 비교 일치 | PASS |
+| PostgreSQL RPO 0 | Dump 이후 V1 쓰기 이력 증빙 필요 | 미확정 |
 | Production Preflight | 최종 실행 결과 미확보 | 확인 필요 |
 | Production Cutover | 실행 및 완료 보고 | 상세 로그 확인 필요 |
 | Production ALB 트래픽 | 최대 약 6.1 RPS | 유입 확인 |
@@ -79,9 +85,9 @@
 | DMS CDC 지연 | 약 4초 → 0초 | 부분 확인 |
 | V1 0% / V2 100% | Listener Rule 증빙 미확보 | 확인 필요 |
 | Write Freeze | Gate ON/OFF 시각 미확보 | 미검증 |
-| 최종 데이터 정합성 | PostgreSQL 행 수 외 상세 결과 미확보 | 확인 필요 |
+| MySQL 최종 데이터 정합성 | Validation 및 최종 비교 결과 미확보 | 확인 필요 |
 
-**종합 판정: Production Cutover 완료 보고 및 인프라 안정성 확인 / ALB 5xx 1건 관측 / k6 및 최종 데이터 정합성 검증 일부 미완료**
+**종합 판정: Production Cutover 완료 보고 / PostgreSQL 데이터 정합성 PASS / ECS 및 ALB Target Health 정상 / ALB 5xx 1건 관측 / MySQL 최종 정합성·RPO 0·k6 가용성 검증 일부 미완료**
 
 ---
 
@@ -130,8 +136,9 @@
 | --- | --- | --- |
 | 사전 준비 | PostgreSQL | V2 RDS 스냅샷 생성 |
 | 사전 준비 | PostgreSQL | V2 대상 4개 테이블 TRUNCATE |
-| 사전 준비 | PostgreSQL | V1 Dump 생성 및 S3 업로드 |
-| 사전 준비 | PostgreSQL | Bastion을 통한 V2 RDS Restore |
+| 약 14:26 | PostgreSQL | V1 Dump 생성 |
+| 사전 준비 | PostgreSQL | S3 업로드 및 Bastion 다운로드 |
+| 사전 준비 | PostgreSQL | V2 RDS Restore |
 | 사전 준비 | PostgreSQL | V1/V2 테이블별 행 수 일치 확인 |
 | 15:17 | DMS | Production Full Reload 시작 |
 | 15:18 | DMS | CDC 시작 |
@@ -144,6 +151,7 @@
 | 15:57경 | ALB | Production 요청률 최대 약 6.1 RPS |
 | 16:01경 | k6 | 2,399 Iterations 완료 |
 | Cutover 이후 | 운영 확인 | Cutover 완료 보고 |
+| Cutover 이후 | PostgreSQL | 전체 4개 테이블 데이터 정합성 PASS |
 
 > Grafana 시각은 그래프에서 판독한 근사값이다. 정확한 Cutover 시작·완료 시각과 Write Gate ON/OFF 시각은 GitHub Actions Job Summary를 통해 확인해야 한다.
 
@@ -192,7 +200,6 @@ Source와 Target 지연이 모두 감소하여 15:53~15:54경 0초에 도달했�
 
 <img width="587" height="290" alt="image" src="https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca" />
 
-
 **판정: CDC 지연 감소 확인 / 최종 데이터 정합성 확인 필요**
 
 ---
@@ -215,6 +222,9 @@ V1과 V2 사이의 직접 연결이 어려워 S3와 Bastion을 경유하는 방�
 6. SHA-256 체크섬 비교
 7. Bastion에서 Production RDS 대상으로 pg_restore 실행
 8. V1/V2 테이블별 행 수 비교
+9. V1/V2 PK 및 스키마 비교
+10. V1/V2 전체 데이터 해시 비교
+11. 데이터 생성·수정 시각 비교
 
 ### 5.2 이전 환경
 
@@ -236,25 +246,188 @@ V1과 V2 사이의 직접 연결이 어려워 S3와 Bastion을 경유하는 방�
 
 | 테이블 | V1 | V2 | 결과 |
 | --- | ---: | ---: | --- |
-| catalog_embedding_models | 1 | 1 | 일치 |
-| catalog_sync_runs | 0 | 0 | 일치 |
-| catalog_products | 7,969 | 7,969 | 일치 |
-| catalog_product_documents | 20,289 | 20,289 | 일치 |
-| **합계** | **28,259** | **28,259** | **일치** |
+| catalog_embedding_models | 1 | 1 | PASS |
+| catalog_sync_runs | 0 | 0 | PASS |
+| catalog_products | 7,969 | 7,969 | PASS |
+| catalog_product_documents | 20,289 | 20,289 | PASS |
+| **합계** | **28,259** | **28,259** | **PASS** |
 
 V2 Production PostgreSQL의 대상 테이블을 초기화한 뒤 V1 데이터를 복원했으며, 4개 테이블의 행 수가 모두 일치했다.
 
-단, 해당 비교는 Dump 생성 시점 기준이다.
+### 5.4 PK 및 스키마 검증
 
-Dump 생성 이후 V1에서 발생한 변경 사항은 별도로 반영되지 않았을 수 있다.
+V1과 V2의 테이블별 컬럼 구성 및 Primary Key 구조를 비교했다.
 
-또한 행 수 비교만으로 PK 및 주요 컬럼의 값 단위 정합성을 입증할 수는 없다.
+| 테이블 | 검증 내용 | 결과 |
+| --- | --- | --- |
+| catalog_products | 복합 PK `(platform, external_id)` | PASS |
+| catalog_product_documents | 복합 PK `(platform, external_id, space, embedding_model_version)` | PASS |
+| catalog_embedding_models | 컬럼 및 PK 구조 비교 | PASS |
+| catalog_sync_runs | 컬럼 및 PK 구조 비교 | PASS |
 
-### 5.4 검증 판정
+`catalog_products`의 고유 PK 개수는 7,969개이며, `catalog_product_documents`의 고유 PK 개수는 20,289개로 전체 행 수와 일치했다.
 
-**PostgreSQL Dump/Restore 및 행 수 비교: PASS**
+### 5.5 전체 데이터 해시 검증
 
-**Cutover 이후 최종 데이터 정합성 및 RPO 0: 미검증**
+단순 행 수 비교만으로는 실제 데이터 값의 일치 여부를 확인할 수 없으므로, 각 행을 JSONB로 변환한 후 MD5 해시를 계산했다.
+
+특히 복합 PK를 기준으로 정렬하여 V1과 V2의 데이터 해시를 비교했다.
+
+| 테이블 | V1 해시 | V2 해시 | 결과 |
+| --- | --- | --- | --- |
+| catalog_products | `2c5c5244a670325f01ae39bcc62cf9e6` | 동일 | PASS |
+| catalog_product_documents | `97baa2d6dce9eae5c8a99e0365bd78b6` | 동일 | PASS |
+| catalog_embedding_models | `05b86f01c7ef1d9be1e2edc2f62427fc` | 동일 | PASS |
+| catalog_sync_runs | NULL | NULL | PASS |
+
+`catalog_sync_runs`는 V1과 V2 모두 0행이므로 해시가 NULL로 반환됐다.
+
+#### 5.5.1 catalog_product_documents 검증 SQL
+
+```sql
+SELECT
+    COUNT(*) AS total_rows,
+    COUNT(DISTINCT (
+        platform,
+        external_id,
+        space,
+        embedding_model_version
+    )) AS unique_keys,
+    md5(
+        string_agg(
+            md5(to_jsonb(t)::text),
+            ',' ORDER BY
+                platform,
+                external_id,
+                space,
+                embedding_model_version
+        )
+    ) AS ordered_data_hash
+FROM public.catalog_product_documents t;
+```
+
+V1 실행 결과:
+
+```text
+total_rows | unique_keys | ordered_data_hash
+-----------+-------------+----------------------------------
+20289      | 20289       | 97baa2d6dce9eae5c8a99e0365bd78b6
+```
+
+V2 실행 결과:
+
+```text
+total_rows | unique_keys | ordered_data_hash
+-----------+-------------+----------------------------------
+20289      | 20289       | 97baa2d6dce9eae5c8a99e0365bd78b6
+```
+
+**판정: 20,289개 문서의 전체 데이터 해시 일치**
+
+해시 계산에는 `embedding` 컬럼이 포함되므로 임베딩 벡터 데이터도 함께 비교됐다.
+
+### 5.6 데이터 생성 및 수정 시각 검증
+
+Dump 생성 이후 V1 PostgreSQL에서 데이터 변경이 발생했는지 확인하기 위해 시간 관련 컬럼을 조회했다.
+
+#### 5.6.1 catalog_products
+
+```sql
+SELECT
+    MAX(created_at) AS last_created_at,
+    MAX(updated_at) AS last_updated_at
+FROM public.catalog_products;
+```
+
+| 항목 | V1 | V2 |
+| --- | --- | --- |
+| 마지막 생성 | 2026-10-11 19:45:40 KST | 동일 |
+| 마지막 수정 | 2026-10-11 19:48:58 KST | 동일 |
+
+Dump 생성 시각은 2026-10-19 약 14:26 KST이므로, 기록된 마지막 수정 시각은 Dump보다 약 8일 이전이다.
+
+#### 5.6.2 catalog_product_documents
+
+해당 테이블에는 `created_at`, `updated_at` 컬럼이 없으며, 문서 생성 시각을 기록하는 `generated_at` 컬럼이 존재한다.
+
+```sql
+SELECT
+    COUNT(*) AS total_documents,
+    MIN(generated_at) AS first_generated_at,
+    MAX(generated_at) AS last_generated_at,
+    COUNT(*) FILTER (WHERE generated_at IS NULL) AS null_generated_at
+FROM public.catalog_product_documents;
+```
+
+| 항목 | V1 | V2 | 결과 |
+| --- | --- | --- | --- |
+| 문서 수 | 20,289 | 20,289 | PASS |
+| 최초 생성 | 2026-10-11 19:45:40 KST | 동일 | PASS |
+| 마지막 생성 | 2026-10-11 19:48:58 KST | 동일 | PASS |
+| generated_at NULL | 0 | 0 | PASS |
+
+V1에서 Dump 생성 시각 이후에 생성된 문서 수를 확인했다.
+
+```sql
+SELECT
+    COUNT(*) AS documents_generated_after_dump
+FROM public.catalog_product_documents
+WHERE generated_at >= TIMESTAMPTZ '2026-10-19 14:26:00+09';
+```
+
+실행 결과:
+
+```text
+documents_generated_after_dump
+------------------------------
+0
+```
+
+따라서 V1 PostgreSQL의 현재 문서 데이터에는 Dump 이후 생성된 시각을 가진 문서가 없다.
+
+단, `generated_at`은 문서 생성 시각이며 실제 DB 쓰기 시각과 반드시 일치하지 않는다.
+
+### 5.7 PostgreSQL RPO 0 검증
+
+PostgreSQL은 MySQL과 달리 CDC가 아닌 Dump/Restore 방식으로 이전했다.
+
+따라서 Dump 생성 이후 V1에서 발생한 쓰기는 자동으로 V2에 복제되지 않는다.
+
+현재 확인된 사항은 다음과 같다.
+
+1. V1/V2 전체 4개 테이블의 행 수 일치
+2. 전체 28,259행의 데이터 해시 일치
+3. PK 및 스키마 구조 일치
+4. `catalog_products`의 마지막 기록된 수정 시각 일치
+5. `catalog_product_documents`의 생성 시각 일치
+6. V1의 Dump 이후 `generated_at` 기준 신규 문서 0건
+
+이는 최종 데이터 정합성이 일치한다는 강한 근거다.
+
+그러나 데이터 생성·수정 시각만으로는 삭제, 타임스탬프를 변경하지 않은 UPDATE, 일시적으로 발생했다가 되돌아간 쓰기 등을 확인할 수 없다.
+
+따라서 RPO 0을 확정하려면 다음 증빙이 추가로 필요하다.
+
+- Dump 생성 이후 V1 PostgreSQL에 성공한 쓰기가 없었다는 애플리케이션 로그
+- Write Freeze 및 실제 쓰기 차단 시각
+- PostgreSQL 쓰기 관련 로그 또는 감사 기록
+- Dump 이후 발생한 변경 사항이 있다면 V2 반영 여부 확인
+
+### 5.8 최종 검증 판정
+
+| 검증 항목 | 판정 |
+| --- | --- |
+| Dump/Restore | PASS |
+| 테이블별 행 수 | PASS |
+| PK 및 스키마 | PASS |
+| 전체 데이터 해시 | PASS |
+| 임베딩 데이터 정합성 | PASS |
+| 데이터 생성·수정 시각 비교 | PASS |
+| Dump 이후 생성 시각을 가진 문서 확인 | 0건 |
+| Cutover 이후 데이터 정합성 | PASS |
+| RPO 0 | 미확정 |
+
+**최종 판정: PostgreSQL V1/V2 데이터 정합성 PASS / RPO 0 추가 증빙 필요**
 
 ---
 
@@ -377,7 +550,6 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 
 <img width="578" height="291" alt="image" src="https://github.com/user-attachments/assets/fec46d04-8528-45b7-8e94-31e4d2641fe8" />
 
-
 [Grafana 캡처 추가]
 
 ### 8.2 HTTP 5xx 오류
@@ -400,8 +572,6 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 
 <img width="577" height="285" alt="image" src="https://github.com/user-attachments/assets/8a360b1b-2214-42db-b529-556314d3ce75" />
 
-
-
 ### 8.3 Target Response Time p95
 
 | 시각 | p95 |
@@ -423,7 +593,6 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 **[Grafana 캡처 ⑤ — Production ALB Target Response Time p95]**
 
 <img width="577" height="294" alt="image" src="https://github.com/user-attachments/assets/e03e9327-1b6c-442a-9fb6-26fe05e38062" />
-
 
 ### 8.4 검증 판정
 
@@ -476,13 +645,11 @@ Unhealthy Target은 관측되지 않았다.
 
 <img width="1176" height="295" alt="image" src="https://github.com/user-attachments/assets/11e7d7f5-6071-46c7-a93d-3af4e3f212c4" />
 
-
 **[Grafana 캡처 ⑦ — ALB Healthy/Unhealthy Host Count]**
 
 <img width="584" height="293" alt="image" src="https://github.com/user-attachments/assets/a88f041b-0cc1-425f-b9c1-8a84d7c48e1d" />
 
 <img width="585" height="294" alt="image" src="https://github.com/user-attachments/assets/75d47540-0fef-4935-8ad6-136776d9915b" />
-
 
 ### 9.4 검증 판정
 
@@ -579,8 +746,6 @@ V1 Nginx와 V2 ALB의 RPS는 서로 다른 계층에서 측정한 값이므로 �
 **[Grafana 캡처 ⑧ — V1 Nginx RPS / Production ALB RPS]**
 
 <img width="576" height="294" alt="image" src="https://github.com/user-attachments/assets/79c6dfa5-099f-4953-adff-e042456e1641" />
-
-
 
 **판정: V2 ALB 요청 유입 확인 / V1 트래픽 완전 종료 여부 미검증**
 
@@ -741,19 +906,21 @@ thresholds on metrics 'dropped_iterations' have been crossed
 - 의도적인 Write Gate 503과 실제 장애 구분
 - ALB 5xx와 Target 5xx 분리 분석
 
-
-
 ---
 
 ## 14. 한계 및 미검증 항목
 
 ### 14.1 RPO 0 미확정
 
-PostgreSQL Dump/Restore 이후 테이블별 행 수는 일치했다.
+PostgreSQL은 Cutover 이후 V1/V2의 4개 테이블, 총 28,259행에 대해 전체 데이터 해시가 일치함을 확인했다.
 
-그러나 Dump 생성 이후 V1에서 발생한 변경 사항과 MySQL DMS 최종 동기화 결과를 전수 검증하지 않았다.
+또한 기록된 마지막 생성·수정 시각은 Dump 생성보다 약 8일 이전이었다.
 
-따라서 RPO 0은 확정할 수 없다.
+그러나 Dump 이후 V1에 성공한 쓰기가 없었다는 로그 증빙은 확보되지 않았다.
+
+MySQL 역시 DMS 최종 동기화 및 데이터 정합성 검증 결과가 확보되지 않았다.
+
+따라서 전체 마이그레이션의 RPO 0은 확정할 수 없다.
 
 ### 14.2 Cutover 중 읽기 서비스 가용성
 
@@ -773,7 +940,11 @@ Production ALB 요청 유입은 확인했지만 Listener Rule의 최종 V1/V2 �
 
 ### 14.5 데이터베이스 최종 정합성
 
-PostgreSQL 행 수 비교는 완료했지만 MySQL 최종 Validation과 PK·주요 컬럼 단위 비교 결과는 확보되지 않았다.
+PostgreSQL의 전체 데이터 정합성 검증은 완료했다.
+
+그러나 MySQL의 최종 DMS Validation, PK 및 주요 컬럼 단위 비교 결과는 확보되지 않았다.
+
+따라서 전체 데이터베이스의 최종 정합성 PASS 판정은 보류한다.
 
 ### 14.6 서비스 전체 기능 검증
 
@@ -796,7 +967,7 @@ ECS Running Task와 ALB Target Health는 정상적으로 유지됐다.
 | Write Freeze | Gate ON/OFF 자동 기록 | 정확한 지속 시간 측정 |
 | Production RDS | 전용 지표 수집 | CPU/Memory/Latency 확인 |
 | DMS | Validation 결과 저장 | 데이터 정합성 검증 |
-| PostgreSQL | Dump 이후 변경 데이터 검증 | 최종 데이터 비교 |
+| PostgreSQL | Dump 이후 성공 쓰기 이력 확인 | RPO 0 검증 |
 | ALB 전환 | Listener Rule 결과 자동 저장 | V1 0% / V2 100% 확인 |
 | 기능 검증 | 로그인/조회/쓰기 Smoke Test | 주요 기능 정상 |
 | 모니터링 | Production/Staging 대시보드 분리 | 환경별 지표 구분 |
@@ -813,6 +984,7 @@ ECS Running Task와 ALB Target Health는 정상적으로 유지됐다.
 4. Production RDS 전용 지표 구성
 5. GitHub Actions Cutover 단계별 타임스탬프 저장
 6. V1/V2 트래픽 전환 전후 로그 비교
+7. PostgreSQL Dump 이후 쓰기 발생 여부 검증 자동화
 
 ---
 
@@ -820,7 +992,18 @@ ECS Running Task와 ALB Target Health는 정상적으로 유지됐다.
 
 2026년 10월 19일 V1 → V2 Production 마이그레이션에서는 MySQL DMS Full Reload 및 CDC를 시작하고, PostgreSQL Dump/Restore를 통해 Catalog 데이터를 이전했다.
 
-PostgreSQL은 4개 테이블의 총 28,259행이 V1과 V2에서 일치함을 확인했다.
+PostgreSQL은 V1 EC2와 V2 Production RDS 간 4개 테이블, 총 28,259행에 대해 다음 검증을 완료했다.
+
+- 테이블별 행 수 일치
+- PK 및 스키마 구조 일치
+- PK 정렬 기반 전체 데이터 해시 일치
+- 임베딩 벡터 데이터 포함 정합성 확인
+- 데이터 생성·수정 시각 일치
+- V1에서 Dump 이후 생성 시각을 가진 문서 0건
+
+이를 통해 **PostgreSQL의 Cutover 이후 데이터 정합성은 PASS**로 판정했다.
+
+다만 Dump 이후 V1에 성공한 쓰기가 없었다는 증빙은 확보되지 않아 PostgreSQL RPO 0은 추가 검증이 필요하다.
 
 Production Cutover 전후 Grafana 분석에서는 Production ALB로 최대 약 6.1 RPS의 요청이 유입됐으며, ECS FE/BE/AI가 각각 Running Task 2개를 유지했다.
 
@@ -838,6 +1021,6 @@ k6는 10분 동안 2,399 Iterations를 완료했지만 Summary 파일 생성과 
 
 또한 Production Write Freeze, 최종 ALB 라우팅 가중치, MySQL 최종 데이터 정합성 및 RPO 0은 추가 증빙이 필요하다.
 
-**최종 판정: Production Cutover 완료 보고 / PostgreSQL 사전 데이터 복원 PASS / ECS 및 ALB Target Health 정상 / DMS CDC 지연 감소 / k6 및 최종 정합성 검증 일부 미완료**
+**최종 판정: Production Cutover 완료 보고 / PostgreSQL 데이터 정합성 PASS / ECS 및 ALB Target Health 정상 / DMS CDC 지연 감소 / k6 가용성 및 MySQL 최종 정합성·RPO 0 미확정**
 
 이번 Production 마이그레이션을 통해 실제 운영 환경에서의 전환 절차와 인프라 상태를 관측했으며, 향후에는 Cutover 단계별 실행 기록과 k6 지표 수집을 자동화하여 데이터 정합성 및 서비스 가용성을 정량적으로 검증할 필요가 있다.
