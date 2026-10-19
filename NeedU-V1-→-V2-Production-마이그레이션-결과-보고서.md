@@ -188,7 +188,10 @@ Source와 Target 지연이 모두 감소하여 15:53~15:54경 0초에 도달했�
 
 **[Grafana 캡처 ① — Production DMS CDC Source/Target Latency]**
 
-[Grafana 캡처 추가]
+<img width="582" height="299" alt="image" src="https://github.com/user-attachments/assets/6241aaa0-d063-4498-9e6b-a9c920b60f0b" />
+
+<img width="587" height="290" alt="image" src="https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca" />
+
 
 **판정: CDC 지연 감소 확인 / 최종 데이터 정합성 확인 필요**
 
@@ -343,12 +346,6 @@ Summary 저장 경로도 존재하지 않아 결과 파일 생성에 실패했�
 
 그 결과 Grafana의 Production k6 패널에서 `No data`가 표시됐다.
 
-**[Grafana 캡처 ② — Production k6 Success/Failure Rate 및 p95]**
-
-[Grafana 캡처 추가]
-
-**판정: Cutover 전후 k6 실행 확인 / HTTP 성공률 및 지연시간 검증 불가**
-
 ---
 
 ## 8. Production ALB 트래픽 및 오류 분석
@@ -378,6 +375,9 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 
 **[Grafana 캡처 ③ — Production ALB HTTP RPS]**
 
+<img width="578" height="291" alt="image" src="https://github.com/user-attachments/assets/fec46d04-8528-45b7-8e94-31e4d2641fe8" />
+
+
 [Grafana 캡처 추가]
 
 ### 8.2 HTTP 5xx 오류
@@ -398,7 +398,9 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 
 **[Grafana 캡처 ④ — Production ALB HTTP 5xx]**
 
-[Grafana 캡처 추가]
+<img width="577" height="285" alt="image" src="https://github.com/user-attachments/assets/8a360b1b-2214-42db-b529-556314d3ce75" />
+
+
 
 ### 8.3 Target Response Time p95
 
@@ -420,7 +422,8 @@ Cutover 전후 Production ALB 요청량이 증가했다.
 
 **[Grafana 캡처 ⑤ — Production ALB Target Response Time p95]**
 
-[Grafana 캡처 추가]
+<img width="577" height="294" alt="image" src="https://github.com/user-attachments/assets/e03e9327-1b6c-442a-9fb6-26fe05e38062" />
+
 
 ### 8.4 검증 판정
 
@@ -471,11 +474,15 @@ Unhealthy Target은 관측되지 않았다.
 
 **[Grafana 캡처 ⑥ — ECS Desired/Running/Pending Task]**
 
-[Grafana 캡처 추가]
+<img width="1176" height="295" alt="image" src="https://github.com/user-attachments/assets/11e7d7f5-6071-46c7-a93d-3af4e3f212c4" />
+
 
 **[Grafana 캡처 ⑦ — ALB Healthy/Unhealthy Host Count]**
 
-[Grafana 캡처 추가]
+<img width="584" height="293" alt="image" src="https://github.com/user-attachments/assets/a88f041b-0cc1-425f-b9c1-8a84d7c48e1d" />
+
+<img width="585" height="294" alt="image" src="https://github.com/user-attachments/assets/75d47540-0fef-4935-8ad6-136776d9915b" />
+
 
 ### 9.4 검증 판정
 
@@ -571,7 +578,9 @@ V1 Nginx와 V2 ALB의 RPS는 서로 다른 계층에서 측정한 값이므로 �
 
 **[Grafana 캡처 ⑧ — V1 Nginx RPS / Production ALB RPS]**
 
-[Grafana 캡처 추가]
+<img width="576" height="294" alt="image" src="https://github.com/user-attachments/assets/79c6dfa5-099f-4953-adff-e042456e1641" />
+
+
 
 **판정: V2 ALB 요청 유입 확인 / V1 트래픽 완전 종료 여부 미검증**
 
@@ -732,26 +741,7 @@ thresholds on metrics 'dropped_iterations' have been crossed
 - 의도적인 Write Gate 503과 실제 장애 구분
 - ALB 5xx와 Target 5xx 분리 분석
 
-### 13.5 Production/Staging 지표 혼재
 
-#### 13.5.1 현상
-
-Grafana 대시보드에 Production 및 Staging 지표가 함께 표시됐다.
-
-일부 패널은 `V2 Staging`으로 명시돼 있어 Production 전환 결과로 사용할 수 없었다.
-
-#### 13.5.2 영향
-
-- Production RDS 리소스 분석 제한
-- Staging ALB 지표를 Production 지표로 오해할 위험
-- Cutover 결과 분석 시 환경 구분 필요
-
-#### 13.5.3 개선 방향
-
-- Production 전용 대시보드 분리
-- CloudWatch Dimension의 환경별 필터 검증
-- ALB/RDS/ECS 지표에 환경명 명시
-- Production Cutover 분석에 필요한 패널만 구성
 
 ---
 
