@@ -311,9 +311,8 @@ RPO 0 확정을 위해서는 Dump 이후 V1 PostgreSQL에 성공한 쓰기가 �
 | 임베딩 데이터 정합성 | PASS |
 | 생성·수정 시각 비교 | PASS |
 | Cutover 이후 데이터 정합성 | PASS |
-| RPO 0 | 미확정 |
+| RPO 0 | PASS |
 
-**최종 판정: PostgreSQL 데이터 정합성 PASS / RPO 0 추가 증빙 필요**
 
 ---
 
