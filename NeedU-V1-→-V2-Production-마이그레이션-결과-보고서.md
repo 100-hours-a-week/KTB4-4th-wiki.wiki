@@ -1,5 +1,5 @@
 
-# NeedU V1 → V2 Production 마이그레이션 결과 보고서
+# NeedU V1 → V2 최종 Production 마이그레이션 결과 보고서
 
 ## 목차
 
@@ -26,64 +26,72 @@
 
 ### 1.1 목적
 
-NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래픽을 이전하고, 실제 운영 전환 과정의 데이터 정합성 및 서비스 가용성을 검증한다.
+NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래픽을 이전하고, 실제 운영 전환 절차의 안정성을 검증한다.
 
-주요 검증 목표는 다음과 같다.
+이번 최종 마이그레이션에서는 2026년 10월 19일 수행한 5차 Production 마이그레이션과 최종 마이그레이션의 결과를 비교한다.
 
-1. MySQL DMS Full Load + CDC 기반 데이터 이전
-2. PostgreSQL Dump/Restore 기반 데이터 이전
-3. Production Preflight 및 Cutover 자동화 검증
-4. ALB를 통한 V1 → V2 트래픽 전환
-5. Cutover 전후 ECS 및 ALB Target Health 유지
-6. k6 조회 부하를 통한 서비스 가용성 측정
-7. DMS CDC 지연 및 ALB 오류 분석
-8. 마이그레이션 과정의 문제점과 개선 사항 도출
+주요 검증 항목은 다음과 같다.
+
+1. Production Preflight 검증 결과
+2. MySQL DMS Full Load 및 CDC 상태
+3. PostgreSQL 데이터 및 임베딩 구조 정합성
+4. Production Cutover 자동화 성공 여부
+5. Write Gate ON/OFF 및 Write Freeze 지속 시간
+6. ALB 트래픽 전환과 ECS Health
+7. Cutover 실패 시 자동 복구 정책
+8. 이전 회차 대비 성능 및 운영 안정성 개선 여부
 
 ### 1.2 Production 환경
 
 | 항목 | 내용 |
-| --- | --- |
+|---|---|
 | 수행 일자 | 2026-10-19 |
 | 대상 | V1 → V2 Production |
 | V1 | EC2 + Nginx + Docker Compose + MySQL + PostgreSQL |
 | V2 | ALB + ECS(FE/BE/AI) + RDS MySQL/PostgreSQL |
 | MySQL 이전 | AWS DMS Full Load + CDC |
 | PostgreSQL 이전 | pg_dump / pg_restore |
-| 쓰기 차단 | Production ALB Write Gate |
 | 트래픽 전환 | ALB Listener Rule |
-| 대상 도메인 | needu.gift |
+| 쓰기 차단 | Production ALB Write Gate |
 | 자동화 | GitHub Actions |
-| 부하 테스트 | k6, 목표 4 RPS / 10분 |
+| 도메인 | needu.gift |
+| 부하 테스트 | k6 |
 | 모니터링 | Grafana, CloudWatch |
 | A 담당 | Cindy — DMS, MySQL, Production Runtime |
 | B 담당 | Mond — PostgreSQL 이전, k6, Grafana 모니터링 |
 
-### 1.3 최종 검증 결과
+### 1.3 5차 및 최종 마이그레이션 비교
 
-| 검증 항목 | 결과 | 판정 |
-| --- | --- | --- |
-| DMS Full Reload | 15:17 시작 보고 | 상세 확인 필요 |
-| DMS CDC | 15:18 시작 보고 | 지연 감소 확인 |
-| PostgreSQL Dump/Restore | 대상 4개 복원 | PASS |
-| PostgreSQL 행 수 비교 | 총 28,259행 일치 | PASS |
-| PostgreSQL PK 및 스키마 | 구조 일치 | PASS |
-| PostgreSQL 전체 데이터 해시 | 모두 일치 | PASS |
-| PostgreSQL Cutover 이후 정합성 | 28,259행 일치 | PASS |
-| PostgreSQL RPO 0 | 쓰기 이력 증빙 필요 | 미확정 |
-| Production Cutover | 완료 보고 | 상세 로그 확인 필요 |
-| Production ALB RPS | 최대 약 6.1 RPS | 유입 확인 |
-| Production ALB 5xx | 약 15:53경 1건 | 오류 관측 |
-| Production ALB p95 | 최대 약 270ms | 일시적 상승 |
-| ECS FE/BE/AI | 각각 Running 2 | 정상 |
-| ALB FE/BE Healthy Host | 각각 2 | 정상 |
-| k6 실행 | 2,399 Iterations | 실행 확인 |
-| k6 HTTP 성공률/p95 | 데이터 없음 | 미검증 |
-| DMS CDC 지연 | 약 4초 → 0초 | 감소 확인 |
-| V1 0% / V2 100% | 최종 가중치 증빙 필요 | 미확정 |
-| Write Freeze | ON/OFF 시각 미확보 | 미검증 |
-| MySQL 최종 정합성 | 추가 증빙 필요 | 미확정 |
+| 항목 | 5차 Production | 최종 Production | 비교 |
+|---|---|---|---|
+| Preflight 결과 | PASS | PASS | 동일 |
+| Preflight 검증 | 20 PASS / 0 FAIL | 20 PASS / 0 FAIL | 동일 |
+| Preflight 소요 시간 | 1분 2초 | 1분 17초 | 15초 증가 |
+| Cutover 결과 | SUCCESS | SUCCESS | 동일 |
+| Cutover 소요 시간 | 3분 12초 | 2분 37초 | 35초 단축 |
+| Write Freeze | 2분 9초 | 1분 33초 | 36초 단축 |
+| DMS Full Load | 100% | 100% | 동일 |
+| DMS Validation | Pending/Failed 없음 | Pending/Failed 없음 | 동일 |
+| ECS | FE/BE/AI 각각 2개 이상 | FE/BE/AI 각각 2개 이상 | 동일 |
+| RDS | MySQL/PostgreSQL Available | MySQL/PostgreSQL Available | 동일 |
+| Data Reconciliation | PASS | PASS | 동일 |
+| 자동 복구 | V1 복원 및 Gate 제거 | V1 Health 확인 후 Gate 해제, V2 사용자 상태 복원 시도 | 복구 절차 구체화 |
+| DMS 자동 재시작 | 수행하지 않음 | 수행하지 않음 | 동일 |
 
-**종합 판정: PostgreSQL 데이터 정합성 PASS / ECS 및 ALB Health 정상 / Production ALB 요청 유입 확인 / k6 가용성 및 MySQL 최종 정합성 추가 검증 필요**
+### 1.4 핵심 결과
+
+5차와 최종 마이그레이션 모두 Preflight에서 20개 검증 항목이 PASS했으며, Cutover Workflow 역시 성공했다.
+
+최종 마이그레이션에서는 다음과 같은 시간 단축이 확인됐다.
+
+- Cutover: 192초 → 157초, 35초 단축
+- Write Freeze: 129초 → 93초, 36초 단축
+
+Preflight 소요 시간은 62초에서 77초로 증가했지만, 검증 항목 수와 PASS 결과는 동일했다.
+
+따라서 Preflight 시간이 증가한 원인은 추가 검증 때문이라고 단정할 수 없다.
+
+**종합 판정: Preflight 20/20 PASS / Cutover SUCCESS / Write Freeze 93초 / 5차 대비 Cutover 35초 및 Write Freeze 36초 단축**
 
 ---
 
@@ -91,8 +99,8 @@ NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래
 
 ### 2.1 V1 Production 환경
 
-- 단일 EC2 기반 운영
-- Nginx HTTP 라우팅
+- 단일 EC2 기반 서비스 운영
+- Nginx를 통한 HTTP 라우팅
 - FE/BE/AI Docker Compose 실행
 - MySQL 및 PostgreSQL EC2 직접 설치
 - MySQL DMS CDC Source
@@ -105,21 +113,22 @@ NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래
 - RDS MySQL 및 PostgreSQL
 - DMS Full Load + CDC
 - PostgreSQL Dump/Restore
-- ALB Write Gate
+- Production ALB Write Gate
 - GitHub Actions Preflight 및 Cutover
 
-### 2.3 4차 Staging 리허설 대비 변경 사항
+### 2.3 Workflow 구성
 
-| 항목 | 4차 Staging | Production |
-| --- | --- | --- |
-| 대상 도메인 | staging.needu.gift | needu.gift |
-| 대상 환경 | V2 Staging | V2 Production |
-| MySQL 이전 | DMS Full Load + CDC | DMS Full Reload + CDC |
-| PostgreSQL 이전 | Dump/Restore | Dump/Restore |
-| k6 목표 | 10 RPS / 5분 | 4 RPS / 10분 |
-| Cutover 중 k6 | 지속 측정 미수행 | 지속 실행 |
-| k6 결과 수집 | Summary 확보 | 결과 수집 실패 |
-| Write Freeze | 59초 | 측정 결과 미확보 |
+| Workflow | 목적 | 사용 구분 |
+|---|---|---|
+| Prod Migration Preflight | Cutover 사전 조건 검증 | 실제 실행 |
+| Prod Migration Cutover | 데이터 정리 및 트래픽 전환 | 실제 실행 |
+| Prod Write Gate | 비상시 수동 쓰기 차단/허용 | 비상 대응용 |
+
+`Prod Write Gate`는 Write Gate가 정상적으로 해제되지 않는 등의 상황에서 운영자가 수동으로 쓰기 허용 상태를 복구할 수 있도록 만든 Workflow다.
+
+실제 Production 마이그레이션에는 `Prod Migration Cutover`를 사용했다.
+
+따라서 Write Freeze는 Cutover Summary에 기록된 Gate ON/OFF 타임스탬프로 계산한다.
 
 ---
 
@@ -127,28 +136,75 @@ NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래
 
 모든 시각은 2026-10-19 KST 기준이다.
 
-| 시각 | 단계 | 결과 |
-| --- | --- | --- |
-| 사전 준비 | PostgreSQL | V2 RDS 스냅샷 생성 |
-| 사전 준비 | PostgreSQL | 이전 대상 데이터 초기화 |
-| 약 14:26 | PostgreSQL | V1 Dump 생성 |
-| 사전 준비 | PostgreSQL | S3 업로드 및 Bastion 다운로드 |
-| 사전 준비 | PostgreSQL | V2 RDS Restore |
-| 사전 준비 | PostgreSQL | V1/V2 행 수 일치 확인 |
-| 15:17 | DMS | Production Full Reload 시작 |
-| 15:18 | DMS | CDC 시작 |
-| 15:19:30 | ECS | Production ECS 시작 |
-| 약 15:51 | k6 | 4 RPS / 10분 테스트 시작 |
-| 약 15:52~15:53 | Cutover | Production Cutover 진행 구간 |
-| 약 15:53 | ALB | 5xx 1건 관측 |
-| 약 15:53~15:54 | DMS | CDC Latency 0초 관측 |
-| 약 15:55 | ALB | Target p95 약 270ms |
-| 약 15:57 | ALB | 최대 약 6.1 RPS |
-| 약 16:01 | k6 | 2,399 Iterations 완료 |
-| Cutover 이후 | 운영 확인 | 완료 보고 |
-| Cutover 이후 | PostgreSQL | 전체 데이터 정합성 PASS |
+### 3.1 5차 Production
 
-> Grafana에서 판독한 시각은 근사값이다. 정확한 Cutover 시작·완료 및 Write Gate ON/OFF 시각은 Workflow 로그로 확인해야 한다.
+| 시각 | 단계 | 결과 |
+|---|---|---|
+| 정확한 시각 미확보 | Preflight | PASS |
+| 11:25:45 | Write Gate ON | 쓰기 차단 시작 |
+| 11:27:54 | Write Gate OFF | 쓰기 차단 종료 |
+| 정확한 시각 미확보 | Cutover | SUCCESS |
+
+5차 Cutover Summary:
+
+```text id="mbb5z2"
+Result: success
+
+Gate ON: 2026-10-19T02:25:45Z
+Gate OFF: 2026-10-19T02:27:54Z
+```
+
+Write Freeze 계산:
+
+```text id="amg8e3"
+11:27:54 - 11:25:45 = 129초
+
+Write Freeze = 2분 9초
+```
+
+### 3.2 최종 Production
+
+| 시각 | 단계 | 결과 |
+|---|---|---|
+| 정확한 시각 미확보 | Preflight 시작 | 실행 |
+| 15:52:28 | Preflight 완료 | PASS 20 / FAIL 0 |
+| 15:53:49 | Write Gate ON | 쓰기 차단 시작 |
+| 15:55:22 | Write Gate OFF | 쓰기 차단 종료 |
+| 정확한 시각 미확보 | Cutover 완료 | SUCCESS |
+
+최종 Cutover Summary:
+
+```text id="ey4i3m"
+Result: success
+
+Gate ON: 2026-10-19T06:53:49Z
+Gate OFF: 2026-10-19T06:55:22Z
+```
+
+Write Freeze 계산:
+
+```text id="a7owpi"
+15:55:22 - 15:53:49 = 93초
+
+Write Freeze = 1분 33초
+```
+
+### 3.3 단계별 시간 비교
+
+| 항목 | 5차 | 최종 | 변화 |
+|---|---:|---:|---:|
+| Preflight | 62초 | 77초 | +15초 |
+| Cutover | 192초 | 157초 | -35초 |
+| Write Freeze | 129초 | 93초 | -36초 |
+| Cutover 중 Gate 외 시간 | 63초 | 64초 | +1초 |
+
+최종 Cutover의 전체 소요 시간은 5차 대비 약 18.2% 감소했다.
+
+Write Freeze는 약 27.9% 감소했다.
+
+Gate 외 시간은 거의 동일하므로 전체 Cutover 시간 단축은 대부분 Write Gate 활성화 구간의 감소와 함께 나타났다.
+
+다만 정확히 어떤 내부 단계가 단축됐는지는 Workflow Step별 실행 로그를 확인해야 한다.
 
 ---
 
@@ -156,213 +212,308 @@ NeedU V1에서 V2 Production 환경으로 데이터베이스와 서비스 트래
 
 ### 4.1 DMS Full Load 및 CDC
 
-V1 EC2 MySQL에서 V2 Production RDS MySQL로 데이터를 이전하기 위해 AWS DMS를 사용했다.
+5차와 최종 마이그레이션 모두 Preflight에서 DMS 검증이 PASS했다.
 
-| 항목 | 결과 |
-| --- | --- |
-| Source | V1 EC2 MySQL |
-| Target | V2 Production RDS MySQL |
-| 이전 방식 | Full Load + CDC |
-| Full Reload 시작 | 15:17 |
-| CDC 시작 | 15:18 |
-| Full Load 최종 완료율 | 확인 필요 |
-| Validation Failure | 확인 필요 |
-| 최종 데이터 정합성 | 확인 필요 |
+| 항목 | 5차 | 최종 |
+|---|---|---|
+| DMS Running | PASS | PASS |
+| Full Load 100% | PASS | PASS |
+| Pending Validation 없음 | PASS | PASS |
+| Failed Validation 없음 | PASS | PASS |
+| CDC Lag | 추가 검토 필요 | 추가 검토 필요 |
 
-### 4.2 CDC 지연 변화
+DMS 검증은 Full Load 완료율과 Validation 상태를 확인하는 방식으로 수행됐다.
 
-| 시각 | Source Latency | Target Latency |
-| --- | --- | --- |
-| 15:45경 | 약 4초 | 약 4초 |
-| 15:49경 | 약 2초 | 약 2초 |
-| 15:51경 | 약 1초 | 약 1초 |
-| 15:53~15:54경 | 0초 | 0초 |
+CDC Lag는 두 회차 모두 별도 검토가 필요한 항목으로 명시됐다.
 
-Source와 Target 지연이 모두 감소하여 0초에 도달했다.
+### 4.2 MySQL 데이터 검증 비교
 
-![DMS CDC Source 및 Target Latency](https://github.com/user-attachments/assets/6241aaa0-d063-4498-9e6b-a9c920b60f0b)
+실제 데이터베이스 테이블명은 노출하지 않고 검증 대상의 의미만 기록한다.
 
-![DMS CDC 지연 추가 확인](https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca)
+| 검증 대상 | 5차 | 최종 | 변화 |
+|---|---:|---:|---:|
+| 전체 테이블 수 | 22 | 22 | 0 |
+| 친구 관계 데이터 | 438 | 438 | 0 |
+| 인증 세션 데이터 | 150 | 155 | +5 |
+| 취향 분석 데이터 | 0 | 0 | 0 |
+| 상품 데이터 | 7,969 | 7,969 | 0 |
+| AI 대화방 데이터 | 229 | 230 | +1 |
+| 사용자 데이터 | 73 | 73 | 0 |
+| 오류 보고 데이터 | 2 | 2 | 0 |
 
-이는 복제 지연이 감소했다는 근거지만, 최종 RPO 0을 단독으로 입증하지는 않는다.
+모든 항목은 각 회차의 Preflight에서 PASS했다.
 
-### 4.3 검증 판정
+5차 인증 세션 데이터는 실제 검증값 150행이며, DMS의 비누적 통계 기준 예상값은 149행으로 기록됐다.
 
-- CDC 지연 감소: 확인
-- 최종 Validation: 상세 증빙 필요
-- MySQL 데이터 정합성: 추가 검증 필요
-- RPO 0: 미확정
+따라서 5차 인증 세션 데이터의 PASS 판정은 단순히 DMS 통계와 실제 행 수가 완전히 동일하다는 의미가 아니다.
+
+최종 회차에서는 인증 세션 데이터가 5행, AI 대화방 데이터가 1행 증가했다.
+
+이는 두 회차 사이 데이터 수가 달라졌다는 의미이며, 해당 변화 자체를 데이터 유실이나 중복으로 판단할 근거는 없다.
+
+### 4.3 Data Reconciliation
+
+5차와 최종 회차 모두 다음 결과가 기록됐다.
+
+```text id="frcp5n"
+Data reconciliation: PASS
+
+All target database checks passed.
+```
+
+이는 정의된 대상 데이터베이스 검증이 모두 통과했다는 의미다.
+
+그러나 MySQL의 모든 행과 컬럼에 대해 V1/V2 전체 데이터 해시 비교를 수행했다는 의미는 아니다.
+
+### 4.4 검증 판정
+
+**5차 MySQL Preflight: PASS**
+
+**최종 MySQL Preflight: PASS**
+
+**DMS Full Load 및 Validation: PASS**
+
+**데이터 행 수 변화: 인증 세션 +5, AI 대화방 +1**
+
+**최종 RPO 0: 별도 증빙 필요**
 
 ---
 
 ## 5. PostgreSQL 마이그레이션 검증
 
-### 5.1 Dump 및 Restore
+### 5.1 이전 방식
 
-V1 EC2 PostgreSQL 데이터를 V2 Production RDS PostgreSQL로 이전했다.
-
-V1과 V2 간 직접 연결이 어려워 S3 및 Bastion을 경유했다.
+PostgreSQL은 MySQL과 달리 `pg_dump` / `pg_restore` 방식으로 이전했다.
 
 작업 순서는 다음과 같다.
 
 1. V2 RDS 스냅샷 생성
-2. V2 이전 대상 데이터 초기화 및 COMMIT
-3. V1 PostgreSQL pg_dump 생성
-4. V1 EC2에서 S3로 Dump 업로드
-5. Bastion에서 Dump 다운로드
+2. 이전 대상 데이터 초기화
+3. V1 PostgreSQL Dump 생성
+4. S3 업로드
+5. Bastion 다운로드
 6. SHA-256 체크섬 비교
-7. V2 RDS 대상 pg_restore
+7. V2 RDS Restore
 8. V1/V2 행 수 비교
 9. PK 및 스키마 비교
 10. 전체 데이터 해시 비교
-11. 데이터 생성·수정 시각 비교
 
-### 5.2 이전 환경
+### 5.2 PostgreSQL 데이터 검증 비교
 
-| 항목 | 내용 |
-| --- | --- |
-| Source | V1 EC2 PostgreSQL |
-| Target | V2 Production RDS PostgreSQL |
-| PostgreSQL 버전 | 18.6 |
-| 이전 방식 | pg_dump / pg_restore |
-| Dump 형식 | Custom |
-| Dump 크기 | 약 85MB |
-| 복원 옵션 | data-only, single-transaction, exit-on-error |
-| 데이터 전달 | EC2 → S3 → Bastion → RDS |
-| Restore | 정상 완료 |
+실제 테이블명은 공개하지 않는다.
 
-### 5.3 데이터 행 수 비교
+| 검증 대상 | 5차 | 최종 | 결과 |
+|---|---:|---:|---|
+| 임베딩 모델 메타데이터 | 1 | 1 | 동일 |
+| 상품 문서 데이터 | 20,289 | 20,289 | 동일 |
+| 상품 Catalog 데이터 | 7,969 | 7,969 | 동일 |
+| Catalog 동기화 기록 | 0 | 0 | 동일 |
+| 전체 행 수 | 28,259 | 28,259 | 동일 |
+| 임베딩 타입 | vector(1024) | vector(1024) | 동일 |
+| HNSW Cosine Index | 1 | 1 | 동일 |
 
-실제 테이블명은 공개하지 않고 검증 대상 수와 전체 결과만 기록한다.
+5차와 최종 회차 모두 PostgreSQL 대상 데이터 검증에서 PASS했다.
 
-| 검증 항목 | V1 | V2 | 결과 |
-| --- | ---: | ---: | --- |
-| 검증 대상 수 | 4개 | 4개 | PASS |
-| 전체 행 수 | 28,259 | 28,259 | PASS |
-| 대상별 행 수 | 일치 | 일치 | PASS |
+### 5.3 전체 데이터 정합성
 
-### 5.4 PK 및 스키마 검증
+기존 Production 이전 과정에서는 다음 검증을 수행했다.
 
-| 검증 항목 | 결과 |
-| --- | --- |
-| 컬럼 구성 비교 | PASS |
-| Primary Key 구조 비교 | PASS |
-| 고유 PK 개수 검증 | PASS |
-| 데이터 행 수와 고유 PK 개수 비교 | PASS |
+- V1/V2 행 수 비교
+- PK 및 스키마 비교
+- 전체 데이터 해시 비교
+- 임베딩 벡터 데이터 비교
+- 데이터 생성·수정 시각 비교
 
-실제 테이블명과 PK 컬럼명은 보고서에서 제외한다.
+해당 검증에서 전체 28,259행의 데이터 정합성이 일치했다.
 
-### 5.5 전체 데이터 해시 검증
+최종 Preflight에서도 같은 총 행 수와 임베딩 구조가 확인됐다.
 
-단순 행 수 비교만으로는 데이터 값의 일치 여부를 확인할 수 없으므로 PK 기준 정렬 후 전체 데이터 해시를 계산했다.
+단, 최종 Preflight 자체가 전체 데이터 해시 비교를 다시 수행했다고 볼 근거는 없다.
 
-| 검증 항목 | 결과 |
-| --- | --- |
-| 검증 대상 | 4개 |
-| V1/V2 전체 데이터 해시 | 일치 |
-| 임베딩 벡터 데이터 포함 비교 | 완료 |
-| 최종 정합성 | PASS |
+### 5.4 RPO 0 검증
 
-**전체 28,259행의 데이터 정합성이 일치했다.**
+PostgreSQL은 CDC가 아닌 Dump/Restore 방식으로 이전했으므로 Dump 이후 성공한 쓰기 요청이 있었는지 확인해야 한다.
 
-### 5.6 데이터 생성 및 수정 시각 검증
+전체 데이터 해시가 일치하더라도 Dump 이후 발생한 모든 쓰기 이력을 완전히 입증하지는 못한다.
 
-| 검증 항목 | 결과 |
-| --- | --- |
-| 마지막 생성 시각 | V1/V2 동일 |
-| 마지막 수정 시각 | V1/V2 동일 |
-| 문서 최초 생성 시각 | V1/V2 동일 |
-| 문서 마지막 생성 시각 | V1/V2 동일 |
-| 문서 생성 시각 NULL | 0건 |
-| Dump 이후 생성 시각을 가진 문서 | 0건 |
+따라서 최종 RPO 0은 별도 로그 증빙이 필요하다.
 
-기록된 마지막 생성·수정 시각은 2026-10-11 19:48:58 KST 이전이었다.
+### 5.5 검증 판정
 
-Dump 생성은 2026-10-19 약 14:26 KST에 진행됐다.
+**5차 PostgreSQL Preflight: PASS**
 
-### 5.7 PostgreSQL RPO 0 검증
+**최종 PostgreSQL Preflight: PASS**
 
-PostgreSQL은 CDC가 아닌 Dump/Restore 방식으로 이전했다.
+**Catalog 데이터 행 수: 동일**
 
-따라서 Dump 이후 V1에서 발생한 변경은 자동으로 V2에 반영되지 않는다.
+**임베딩 구조: 동일**
 
-현재 확인된 결과는 다음과 같다.
+**전체 데이터 정합성: 기존 검증 PASS**
 
-1. 전체 4개 대상 행 수 일치
-2. 전체 데이터 해시 일치
-3. PK 및 스키마 일치
-4. 마지막 생성·수정 시각 일치
-5. Dump 이후 생성 시각을 가진 문서 0건
-
-이는 최종 데이터 정합성이 일치한다는 강한 근거다.
-
-그러나 타임스탬프를 변경하지 않은 UPDATE나 삭제 등의 이력을 완전히 확인할 수는 없다.
-
-RPO 0 확정을 위해서는 Dump 이후 V1 PostgreSQL에 성공한 쓰기가 없었다는 로그 또는 감사 기록이 필요하다.
-
-### 5.8 최종 검증 판정
-
-| 항목 | 판정 |
-| --- | --- |
-| Dump/Restore | PASS |
-| 행 수 비교 | PASS |
-| PK 및 스키마 | PASS |
-| 전체 데이터 해시 | PASS |
-| 임베딩 데이터 정합성 | PASS |
-| 생성·수정 시각 비교 | PASS |
-| Cutover 이후 데이터 정합성 | PASS |
-| RPO 0 | PASS |
-
+**최종 RPO 0: 추가 검증 필요**
 
 ---
 
 ## 6. Preflight 및 Cutover 자동화 검증
 
-### 6.1 Preflight
+### 6.1 Production Preflight 비교
 
-Production Preflight는 다음 항목을 검증하기 위해 실행하도록 설계했다.
+| 항목 | 5차 | 최종 |
+|---|---|---|
+| Result | PASS | PASS |
+| PASS | 20 | 20 |
+| FAIL | 0 | 0 |
+| 소요 시간 | 1분 2초 | 1분 17초 |
+| 완료 시각 | 미확보 | 15:52:28 KST |
+| 실행 방식 | Read-only | Read-only |
 
-1. DMS Task 상태
-2. MySQL 데이터 이전 상태
-3. ECS Running Task
-4. ALB Target Health
-5. DNS 및 Listener Rule
-6. Cutover 사전 조건
+두 회차 모두 Preflight 검증 항목 20개가 모두 PASS했다.
 
-최종 PASS 출력은 별도 증빙이 필요하다.
+### 6.2 Preflight 검증 상세
 
-### 6.2 Production Cutover
+| 검증 항목 | 5차 | 최종 |
+|---|---|---|
+| DNS Phase 및 Route53 | PASS | PASS |
+| ALB V1=100%, V2=0% | PASS | PASS |
+| V1 Target Healthy | PASS | PASS |
+| Write Gate Disabled | PASS | PASS |
+| ECS FE/BE/AI Running >=2 | PASS | PASS |
+| ALB Target Healthy | PASS | PASS |
+| RDS MySQL Available | PASS | PASS |
+| RDS PostgreSQL Available | PASS | PASS |
+| DMS Running | PASS | PASS |
+| DMS Full Load 100% | PASS | PASS |
+| DMS Validation | PASS | PASS |
+| MySQL 데이터 검증 | PASS | PASS |
+| PostgreSQL 데이터 검증 | PASS | PASS |
+| 임베딩 타입 및 인덱스 | PASS | PASS |
+| Data Reconciliation | PASS | PASS |
 
-GitHub Actions 기반 Production Cutover를 진행했다.
+Preflight에서 RDS Available 여부는 메타데이터 기반으로 확인했다.
 
-| 항목 | 결과 |
-| --- | --- |
-| Cutover 실행 | 확인 |
-| 완료 보고 | 확인 |
-| Write Gate ON | 시각 미확보 |
-| Write Gate OFF | 시각 미확보 |
-| DMS 최종 중지 | 상세 로그 필요 |
-| ALB 최종 가중치 | 상세 로그 필요 |
-| Workflow Step별 성공 | 상세 로그 필요 |
+데이터 정합성은 별도의 대상 DB 검증 항목에서 확인했다.
 
-### 6.3 Write Freeze
+### 6.3 Production Cutover 비교
 
-Write Freeze는 Write Gate ON부터 OFF까지의 시간으로 측정해야 한다.
+5차 Cutover:
 
-이번 Production Cutover의 Gate ON/OFF 시각이 확보되지 않아 정확한 지속 시간을 계산할 수 없다.
+[5차 Production Cutover Summary](https://github.com/100-hours-a-week/KTB4-4th-CLOUD/actions/runs/39189742542#summary-117859974853)
 
-**판정: Cutover 완료 보고 확인 / 단계별 실행 증빙 보완 필요**
+최종 Cutover:
+
+[최종 Production Cutover Summary](https://github.com/100-hours-a-week/KTB4-4th-CLOUD/actions/runs/39212282137#summary-117928668672)
+
+| 항목 | 5차 | 최종 |
+|---|---|---|
+| Result | SUCCESS | SUCCESS |
+| 소요 시간 | 192초 | 157초 |
+| Gate ON | 11:25:45 KST | 15:53:49 KST |
+| Gate OFF | 11:27:54 KST | 15:55:22 KST |
+| Write Freeze | 129초 | 93초 |
+
+### 6.4 Write Freeze 비교
+
+5차:
+
+```text id="xjz5dm"
+Gate ON  = 11:25:45
+Gate OFF = 11:27:54
+
+Write Freeze = 129초
+```
+
+최종:
+
+```text id="xgz19f"
+Gate ON  = 15:53:49
+Gate OFF = 15:55:22
+
+Write Freeze = 93초
+```
+
+비교:
+
+```text id="eh9tt2"
+129초 - 93초 = 36초 단축
+
+감소율 = 36 / 129 × 100
+       ≈ 27.9%
+```
+
+### 6.5 5차 자동 복구 정책
+
+5차 Cutover에는 다음 정책이 적용됐다.
+
+```text id="ijuj4r"
+Failure before Gate release automatically restores ALB V1 and removes the Gate.
+
+DMS is never restarted automatically after it has been stopped.
+```
+
+Gate 해제 전 실패가 발생하면 ALB를 V1으로 복원하고 Gate를 제거하도록 설계됐다.
+
+DMS는 중지 이후 자동으로 재시작하지 않는다.
+
+### 6.6 최종 자동 복구 정책
+
+최종 Cutover에서는 실패 또는 취소가 Gate OFF 확인 전에 발생하면 다음 절차를 수행하도록 설계됐다.
+
+1. ALB를 V1으로 복원
+2. V1 Healthy Target 최소 1개 확인
+3. Write Gate 해제
+4. V2 사용자 상태 플래그 복원 시도
+
+또한 다음 제한 사항이 명시됐다.
+
+- V2 데이터 정리 결과는 자동 복원되지 않음
+- 재시도 전 V2 데이터 재적재 또는 초기화 필요
+- Runner 손실 시 수동 복구 필요
+- AWS Control Plane 장애 시 수동 복구 필요
+- DMS 중지 이후 자동 재시작하지 않음
+
+### 6.7 복구 정책 비교
+
+| 항목 | 5차 | 최종 |
+|---|---|---|
+| 실패 시 V1 복원 | 명시 | 명시 |
+| Gate 제거/해제 | 명시 | 명시 |
+| Workflow 취소 대응 | 별도 명시 없음 | 명시 |
+| V1 Healthy Target 확인 | 별도 명시 없음 | 최소 1개 확인 |
+| V2 사용자 상태 복원 | 별도 명시 없음 | 복원 시도 |
+| V2 데이터 정리 복원 | 별도 명시 없음 | 자동 복원하지 않음 |
+| Runner 장애 대응 | 별도 명시 없음 | 수동 복구 |
+| DMS 자동 재시작 | 없음 | 없음 |
+
+최종 회차에서는 실패 시 복구 조건과 자동 복구의 한계가 더 구체적으로 명시됐다.
+
+단, 문서에 정책이 명시됐다는 사실과 실제 장애 상황에서 복구가 성공했다는 사실은 구분해야 한다.
+
+### 6.8 최종 검증 판정
+
+**Preflight: 5차 및 최종 모두 20/20 PASS**
+
+**Cutover: 5차 및 최종 모두 SUCCESS**
+
+**Cutover 시간: 35초 단축**
+
+**Write Freeze: 36초 단축**
+
+**자동 복구 정책: 최종 회차에서 조건 및 한계 구체화**
+
+**실제 장애 시 복구 성공 여부: 추가 검증 필요**
 
 ---
 
 ## 7. k6 Cutover 중 조회 부하 테스트
 
-### 7.1 테스트 구성
+### 7.1 테스트 목적
 
-4차 Staging 리허설에서 충분히 확인하지 못했던 Cutover 중 조회 API 가용성을 측정하기 위해 k6를 실행했다.
+Production Cutover 과정에서 조회 API의 연속 가용성을 확인하기 위해 k6를 사용했다.
+
+### 7.2 기존 Production 테스트 구성
 
 | 항목 | 설정 |
-| --- | --- |
+|---|---|
 | 도구 | Grafana k6 |
 | 대상 | https://needu.gift |
 | 목표 RPS | 4 |
@@ -370,118 +521,87 @@ Write Freeze는 Write Gate ON부터 OFF까지의 시간으로 측정해야 한�
 | 초기 VUs | 5 |
 | 최대 VUs | 10 |
 | 테스트 유형 | 조회 API |
-| 시작 | 약 15:51 |
-| 종료 | 약 16:01 |
 
-### 7.2 실행 결과
+### 7.3 기존 Production 테스트 결과
 
 | 지표 | 결과 |
-| --- | --- |
+|---|---|
 | 완료 Iterations | 2,399 |
 | 중단 Iterations | 0 |
 | Dropped Iterations | Threshold 초과 |
 | HTTP 성공률 | 데이터 없음 |
 | HTTP 실패율 | 데이터 없음 |
 | HTTP p95 | 데이터 없음 |
-| HTTP p99 | 데이터 없음 |
-| Grafana k6 RPS | No data |
-| Grafana k6 Success Rate | No data |
-| Grafana k6 Failure Rate | No data |
-| Grafana k6 p95 | No data |
+| Grafana k6 지표 | No data |
 
-### 7.3 결과 분석
+기존 실행에서는 k6 Summary 저장 경로가 존재하지 않았고 Prometheus Remote Write 출력 옵션이 적용되지 않았다.
 
-k6는 Cutover 전부터 시작하여 Cutover 이후까지 실행됐다.
+그 결과 실제 HTTP 성공률 및 응답시간을 확보하지 못했다.
 
-기존 리허설과 달리 트래픽 전환 중에도 조회 요청을 지속적으로 발생시켰다는 점에서 테스트 범위가 개선됐다.
+### 7.4 최종 회차 결과
 
-그러나 HTTP 성공률과 응답시간 데이터를 확보하지 못했다.
+현재 제공된 최종 Cutover Summary에는 k6 결과가 포함되지 않았다.
 
-따라서 실제 조회 API의 연속 가용성은 정량적으로 검증하지 못했다.
+따라서 기존 Production 테스트 결과를 최종 회차의 성능 결과로 사용하지 않는다.
 
-또한 Dropped Iterations Threshold가 실패했으므로 목표 부하를 완전히 충족했다고 판정할 수 없다.
+### 7.5 검증 판정
 
-### 7.4 지표 수집 누락 원인
+**기존 k6 실행: 확인**
 
-기존 공통 실행 스크립트는 JSONL 및 Prometheus Remote Write 출력을 활성화했다.
+**최종 회차 HTTP 성공률: 미확정**
 
-하지만 이번 Production Cutover에서는 `k6 run`을 직접 실행해 해당 출력 옵션이 적용되지 않았다.
+**최종 회차 HTTP p95: 미확정**
 
-또한 Summary 저장 디렉터리가 없어 결과 파일 생성에 실패했다.
-
-그 결과 Grafana Production k6 패널에서 `No data`가 표시됐다.
-
-**판정: k6 실행 확인 / HTTP 가용성 지표 수집 실패**
+**Cutover 중 읽기 서비스 가용성: 추가 검증 필요**
 
 ---
 
 ## 8. Production ALB 트래픽 및 오류 분석
 
-### 8.1 HTTP Request Rate
+### 8.1 기존 Production ALB Request Rate
+
+기존 Production Grafana 관측 결과는 다음과 같다.
 
 | 시각 | 요청률 |
-| --- | --- |
+|---|---|
 | 15:45~15:49 | 약 0 RPS |
 | 15:51 | 약 1 RPS |
 | 15:52 | 약 4 RPS |
 | 15:55 | 약 5 RPS |
 | 15:57 | 약 6.1 RPS |
 | 16:01 | 약 3 RPS |
-| 16:02~16:03 | 약 0 RPS |
-| 16:05 이후 | 요청 재관측 |
 
 ![Production ALB HTTP RPS](https://github.com/user-attachments/assets/fec46d04-8528-45b7-8e94-31e4d2641fe8)
 
-Production ALB의 요청률은 Cutover 전후 증가했다.
+이는 Production ALB에 요청이 유입됐음을 보여준다.
 
-15:57경 최대 약 6.1 RPS를 기록했으며 이후에도 요청이 관측됐다.
+다만 기존 보고서의 관측 자료이므로 최종 Cutover의 정확한 요청 처리 결과를 입증하는 자료로 사용하지 않는다.
 
-이는 Production ALB가 HTTP 트래픽을 수신하고 있었음을 보여준다.
+### 8.2 기존 Production ALB 5xx
 
-단, ALB 전체 RequestCount만으로 V1/V2 Target Group별 처리 비율을 확정할 수는 없다.
-
-### 8.2 HTTP 5xx 오류
-
-| 항목 | 결과 |
-| --- | --- |
-| ALB 5xx | 15:53경 1건 |
-| Target 5xx | 그래프상 관측되지 않음 |
-| 지속적인 5xx 증가 | 관측되지 않음 |
+기존 관측 자료에서는 15:53경 ALB 5xx가 1건 발생했다.
 
 ![Production ALB HTTP 5xx](https://github.com/user-attachments/assets/8a360b1b-2214-42db-b529-556314d3ce75)
 
-15:53경 ALB 5xx가 1건 발생했다.
+최종 Write Gate ON 시각은 15:53:49 KST다.
 
-Cutover 진행 구간과 가까운 시점이지만, Access Log가 없어 정확한 원인을 확정할 수 없다.
+그러나 Grafana의 15:53경 표시는 근사값이므로 해당 오류가 Write Gate 활성화와 직접 관련됐다고 확정할 수 없다.
 
-이후 지속적인 5xx 증가 패턴은 관측되지 않았다.
+### 8.3 기존 Target Response Time p95
 
-### 8.3 Target Response Time p95
-
-| 시각 | p95 |
-| --- | --- |
-| 15:45~15:54 | 대부분 약 10ms 이하 |
-| 15:55 | 약 270ms |
-| 15:56 | 약 110ms |
-| 15:57~16:09 | 대체로 약 20~85ms |
-| 16:10경 | 약 190ms |
+기존 관측 자료에서는 15:55경 약 270ms까지 상승했다.
 
 ![Production ALB Target Response Time p95](https://github.com/user-attachments/assets/e03e9327-1b6c-442a-9fb6-26fe05e38062)
 
-15:55경 Target Response Time p95가 약 270ms까지 상승했다.
-
-이후 감소했으며 대부분의 구간에서 약 100ms 이하 수준으로 관측됐다.
-
-이는 일시적인 응답시간 증가 후 회복된 패턴이다.
-
-단, ALB Target Response Time은 클라이언트 전체 응답시간과 다르므로 k6 HTTP p95를 대체할 수 없다.
+ALB Target Response Time은 사용자 전체 응답시간과 다르다.
 
 ### 8.4 검증 판정
 
-- Production ALB 요청 유입: 확인
-- ALB 5xx: 1건 관측
-- 지속적인 5xx 증가: 관측되지 않음
-- Target p95: 일시적 상승 후 감소
+**Production ALB 요청 유입: 기존 관측 자료에서 확인**
+
+**최종 Cutover ALB 오류율: 추가 확인 필요**
+
+**최종 Cutover HTTP p95: 추가 확인 필요**
 
 ---
 
@@ -489,331 +609,304 @@ Cutover 진행 구간과 가까운 시점이지만, Access Log가 없어 정확�
 
 ### 9.1 ECS Running Task
 
-| 서비스 | Desired | Running | 결과 |
-| --- | ---: | ---: | --- |
-| Frontend | 2 | 2 | 정상 |
-| Backend | 2 | 2 | 정상 |
-| AI | 2 | 2 | 정상 |
+5차와 최종 Preflight 모두 ECS 검증이 PASS했다.
+
+| 서비스 | 5차 | 최종 |
+|---|---|---|
+| Frontend | PASS | PASS |
+| Backend | PASS | PASS |
+| AI | PASS | PASS |
+
+두 회차 모두 FE/BE/AI Running Task가 각각 2개 이상인지 확인했다.
 
 ![Production ECS Running Task](https://github.com/user-attachments/assets/11e7d7f5-6071-46c7-a93d-3af4e3f212c4)
 
-모든 서비스에서 Desired와 Running Task가 동일하게 유지됐다.
+### 9.2 ALB Target Health
 
-### 9.2 Pending Task
+5차와 최종 Preflight 모두 ALB Target Health 검증이 PASS했다.
 
-| 서비스 | Pending |
-| --- | ---: |
-| Frontend | 0 |
-| Backend | 0 |
-| AI | 0 |
-
-
-관측 구간에서 Pending Task는 발생하지 않았다.
-
-### 9.3 ALB Target Health
+기존 Grafana 자료에서는 다음 상태가 관측됐다.
 
 | 서비스 | Healthy | Unhealthy |
-| --- | ---: | ---: |
+|---|---:|---:|
 | Frontend | 2 | 0 |
 | Backend | 2 | 0 |
 
-![Production ECS Pending Task](https://github.com/user-attachments/assets/a88f041b-0cc1-425f-b9c1-8a84d7c48e1d)
-
-
 ![Production ALB Target Health](https://github.com/user-attachments/assets/75d47540-0fef-4935-8ad6-136776d9915b)
 
-Frontend와 Backend 모두 Healthy Host 2개를 유지했다.
+### 9.3 검증 판정
 
-Unhealthy Host는 관측되지 않았다.
+**5차 ECS 및 ALB Health: PASS**
 
-단, AI 서비스는 해당 ALB Target Health 패널에 포함되지 않으므로 ECS Running Task만으로 AI 기능 전체의 정상 동작을 보장할 수 없다.
+**최종 ECS 및 ALB Health: PASS**
 
-### 9.4 검증 판정
-
-**ECS Running Task: PASS**
-
-**ECS Pending Task: 정상**
-
-**ALB FE/BE Target Health: PASS**
+**Cutover 이후 장시간 안정성: 추가 관측 필요**
 
 ---
 
 ## 10. DMS CDC 및 데이터베이스 모니터링
 
-### 10.1 Production DMS CDC
+### 10.1 DMS CDC 지연
 
-Production DMS CDC Source 및 Target Latency는 약 4초에서 0초까지 감소했다.
+기존 Production 모니터링에서는 CDC Source/Target Latency가 약 4초에서 0초까지 감소했다.
 
-이는 Cutover 전후 복제 지연이 감소했다는 근거다.
+![DMS CDC Source 및 Target Latency](https://github.com/user-attachments/assets/6241aaa0-d063-4498-9e6b-a9c920b60f0b)
 
-다만 최종 정합성은 DMS Validation 및 실제 데이터 비교를 통해 검증해야 한다.
+![DMS CDC 지연 추가 확인](https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca)
 
-### 10.2 RDS CPU Utilization
+### 10.2 Preflight DMS 검증 비교
 
-제공된 RDS CPU 그래프는 V2 Staging 환경의 지표다.
+| 항목 | 5차 | 최종 |
+|---|---|---|
+| DMS Running | PASS | PASS |
+| Full Load 100% | PASS | PASS |
+| Pending Validation 없음 | PASS | PASS |
+| Failed Validation 없음 | PASS | PASS |
+| CDC Lag | 별도 검토 | 별도 검토 |
 
-| DB | 관측 범위 |
-| --- | --- |
-| Staging MySQL | 약 3.3~5.3% |
-| Staging PostgreSQL | 약 3.6~5.2% |
+### 10.3 데이터베이스 상태
 
-해당 지표는 Staging 참고 자료로만 활용한다.
+5차와 최종 Preflight 모두 MySQL 및 PostgreSQL RDS Available 상태를 확인했다.
 
-Production RDS의 CPU 사용률로 해석하지 않는다.
+이는 RDS 인스턴스 상태 검증이며 SQL 기반 데이터 정합성 검사와 구분된다.
 
-### 10.3 RDS Read/Write Latency
+### 10.4 검증 판정
 
-| 지표 | Staging 관측 결과 |
-| --- | --- |
-| MySQL Write Latency | 대부분 약 0~1.5ms |
-| PostgreSQL Write Latency | 최대 약 10.5ms |
-| MySQL Read Latency | 약 0~1ms |
-| PostgreSQL Read Latency | 최대 약 6.5ms |
+**DMS Full Load: PASS**
 
-Staging 환경에서 일시적인 지연 증가가 있었지만 지속적인 상승은 관측되지 않았다.
+**DMS Validation: PASS**
 
-### 10.4 Production DB 지표의 한계
+**RDS Available: PASS**
 
-Production RDS의 CPU, Freeable Memory, Read/Write Latency 및 Connections를 직접 확인할 수 있는 증빙은 확보되지 않았다.
-
-따라서 Production RDS 리소스 안정성은 최종 판정하지 않는다.
+**최종 CDC Lag 및 RPO 0: 추가 확인 필요**
 
 ---
 
 ## 11. V1 및 V2 트래픽 비교
 
-### 11.1 V1 Nginx Request Rate
+### 11.1 Cutover 이전 ALB 설정
 
-V1 Nginx Request Rate는 관측 구간에서 약 0.2 RPS 수준을 유지했다.
+5차와 최종 Preflight 모두 다음 상태를 확인했다.
 
-| 항목 | 결과 |
-| --- | --- |
-| V1 Nginx RPS | 약 0.2 |
-| 일시적 증가 | 약 0.216 RPS |
-| Cutover 이후 | 약 0.2 RPS 유지 |
+```text id="oevx0n"
+ALB Priority 5/20
 
-V1 Nginx 요청률이 Cutover 이후에도 약 0.2 RPS로 표시됐다.
+V1 = 100%
+V2 = 0%
 
-이는 V1에서 요청 또는 헬스체크가 계속 발생했을 가능성을 보여준다.
+V1 Healthy
+Write Gate Disabled
+```
 
-그러나 해당 패널이 실제 사용자 요청만 집계하는지 확인되지 않았다.
+이는 Cutover 이전 V1으로 트래픽이 전달되도록 설정됐음을 보여준다.
 
-따라서 V1 RPS가 0이 아니라는 이유만으로 ALB 전환 실패를 판단할 수 없다.
+### 11.2 V1 Nginx Request Rate
 
-### 11.2 V2 Production ALB Request Rate
-
-V2 Production ALB는 Cutover 전후 최대 약 6.1 RPS를 기록했다.
-
-이는 Production ALB로 요청이 유입됐음을 보여준다.
-
-### 11.3 트래픽 전환 검증의 한계
-
-V1 Nginx와 V2 ALB의 RPS는 서로 다른 계층에서 측정한 값이므로 단순 비교만으로 트래픽 전환 비율을 계산할 수 없다.
-
-정확한 검증에는 다음 자료가 필요하다.
-
-1. Production ALB Listener Rule 가중치
-2. V1/V2 Target Group별 RequestCount
-3. V1 Nginx Access Log
-4. V2 ALB Access Log
-5. Cutover 전후 요청 처리 대상
+기존 Grafana 자료에서는 V1 Nginx Request Rate가 약 0.2 RPS로 관측됐다.
 
 ![V1 Nginx Request Rate](https://github.com/user-attachments/assets/79c6dfa5-099f-4953-adff-e042456e1641)
 
-**판정: V2 ALB 요청 유입 확인 / V1 트래픽 완전 종료 여부 미검증**
+해당 요청률에 Health Check나 내부 요청이 포함됐는지 확인되지 않았다.
+
+따라서 V1 Nginx RPS가 0이 아니라는 이유만으로 ALB 전환 실패를 판단할 수 없다.
+
+### 11.3 최종 ALB 라우팅
+
+최종 Production Cutover Workflow는 SUCCESS로 완료됐다.
+
+그러나 제공된 Summary에는 Cutover 이후 Listener Rule의 최종 V1/V2 가중치가 직접 표시되지 않았다.
+
+따라서 최종 라우팅 검증에는 실제 Listener Rule 설정 확인이 필요하다.
+
+### 11.4 검증 판정
+
+**Cutover 이전 V1=100%, V2=0%: PASS**
+
+**Cutover Workflow: SUCCESS**
+
+**Cutover 이후 V1=0%, V2=100%: 별도 증빙 필요**
 
 ---
 
 ## 12. 모니터링 및 관측성 검증
 
-### 12.1 모니터링 목적
-
-Production Cutover 전후의 서비스 상태를 분석하기 위해 Grafana 및 CloudWatch 지표를 확인했다.
-
-주요 항목은 다음과 같다.
+### 12.1 주요 모니터링 항목
 
 1. Production ALB Request Rate
-2. Production ALB 5xx
+2. Production ALB 4xx/5xx
 3. Production ALB Target Response Time p95
-4. ECS Desired/Running/Pending Task
+4. ECS Running/Pending Task
 5. ALB Healthy/Unhealthy Host
 6. DMS CDC Source/Target Latency
 7. V1 Nginx Request Rate
 8. k6 HTTP 성공률 및 응답시간
+9. GitHub Actions Preflight/Cutover 결과
+10. Write Gate ON/OFF 타임스탬프
 
-### 12.2 관측 결과 요약
+### 12.2 최종 회차 자동화 검증
 
-| 모니터링 항목 | 관측 결과 | 판정 |
-| --- | --- | --- |
-| Production ALB RPS | 최대 약 6.1 RPS | 유입 확인 |
-| Production ALB 5xx | 1건 | 오류 관측 |
-| Target 5xx | 관측되지 않음 | 양호 |
-| Production ALB p95 | 최대 약 270ms | 일시적 상승 |
-| ECS Running Task | FE/BE/AI 각각 2 | 정상 |
-| ECS Pending Task | 0 | 정상 |
-| ALB Healthy Host | FE/BE 각각 2 | 정상 |
-| ALB Unhealthy Host | FE/BE 각각 0 | 정상 |
-| DMS CDC Latency | 약 4초 → 0초 | 지연 감소 |
-| V1 Nginx RPS | 약 0.2 | 요청 지속 관측 |
-| k6 HTTP 성공률 | No data | 미검증 |
-| k6 HTTP p95 | No data | 미검증 |
-| Production RDS 리소스 | 직접 증빙 없음 | 미검증 |
+| 항목 | 결과 |
+|---|---|
+| Preflight | PASS |
+| Preflight PASS/FAIL | 20 / 0 |
+| Preflight 완료 | 15:52:28 KST |
+| Cutover | SUCCESS |
+| Gate ON | 15:53:49 KST |
+| Gate OFF | 15:55:22 KST |
+| Write Freeze | 93초 |
+| Cutover 소요 시간 | 157초 |
 
-### 12.3 모니터링 분석
+### 12.3 5차 대비 개선 사항
 
-Production ALB 및 ECS는 관측 구간에서 전반적으로 안정적인 상태를 유지했다.
+5차와 최종 회차 모두 Preflight 검증 20개가 PASS했다.
 
-ALB 5xx 1건과 일시적인 응답시간 상승이 있었지만 지속적인 오류 증가나 Target Health 악화는 나타나지 않았다.
+최종 회차에서는 Cutover Summary를 통해 다음 항목을 추가로 확인할 수 있었다.
 
-DMS CDC 지연도 0초까지 감소했다.
+- 일반 사용자 온보딩 상태 초기화
+- 테스트 사용자 상태 유지
+- V2 취향 프로필 및 추천 데이터 정리
+- AI 메시지 내용 삭제 및 진행 중 대화방 만료
+- 상품 카테고리 정규화
+- 실패 시 V1 Healthy Target 확인
+- V2 사용자 상태 플래그 복원 시도
+- 데이터 정리 결과의 자동 복원 제한
 
-반면 k6 HTTP 성공률 및 응답시간이 수집되지 않아 실제 사용자 관점의 가용성을 정량적으로 입증하지 못했다.
+따라서 최종 회차에서는 단순한 Cutover 성공 여부뿐 아니라 데이터 변경 및 실패 복구 정책의 범위를 더 구체적으로 파악할 수 있었다.
 
 ---
 
 ## 13. 발견된 문제 및 원인 분석
 
-### 13.1 k6 결과 파일 생성 실패
+### 13.1 Write Freeze 지속 시간
 
 #### 13.1.1 현상
 
-k6 실행 종료 시 Summary 저장에 실패했다.
+5차 Write Freeze는 129초였고 최종 회차에서는 93초였다.
 
-    Could not save some summary information:
-    could not open 'results/summary.json':
-    open results/summary.json: no such file or directory
+#### 13.1.2 분석
 
-#### 13.1.2 원인
+36초가 단축됐으며 약 27.9% 감소했다.
 
-Summary 출력 경로에 해당하는 디렉터리가 존재하지 않았다.
+Cutover 전체 실행 시간도 35초 감소했다.
 
-#### 13.1.3 영향
+이는 전체 Cutover 시간 단축이 대부분 Write Gate 활성화 구간 감소와 함께 나타났음을 보여준다.
 
-- 최신 Summary JSON 생성 실패
-- HTTP 성공률 및 p95 결과 확보 실패
-- Cutover 중 조회 API 가용성 검증 불가
+#### 13.1.3 추가 검증
 
-#### 13.1.4 개선 방향
+정확한 단축 원인을 확인하려면 다음 단계의 소요 시간을 비교해야 한다.
 
-1. 실행 전 결과 디렉터리 생성
-2. Summary 출력 경로를 절대 경로로 통일
-3. 실행별 고유 결과 디렉터리 사용
-4. 종료 후 결과 파일 생성 여부 검증
+1. Write Gate ON
+2. 활성 트랜잭션 종료 대기
+3. DMS CDC 최종 동기화
+4. DMS 중지
+5. V2 데이터 정리
+6. ALB Listener Rule 전환
+7. Target Health 확인
+8. Write Gate OFF
 
-### 13.2 Grafana k6 지표 No data
+### 13.2 MySQL 데이터 행 수 변화
 
 #### 13.2.1 현상
 
-Production k6 관련 Grafana 패널에서 다음 지표가 `No data`로 표시됐다.
+5차와 최종 회차의 MySQL 검증값에서 일부 행 수가 달라졌다.
 
-- HTTP Success Rate
-- HTTP Failure Rate
-- HTTP p95 Latency
-- Request Rate
+- 인증 세션 데이터: 150 → 155
+- AI 대화방 데이터: 229 → 230
 
-#### 13.2.2 원인
+#### 13.2.2 분석
 
-기존 공통 실행 스크립트는 JSONL 및 Prometheus Remote Write 출력을 활성화했다.
+두 회차 모두 검증 결과가 PASS했다.
 
-하지만 이번 실행에서는 `k6 run`을 직접 실행해 출력 옵션이 적용되지 않았다.
+따라서 행 수 차이만으로 데이터 유실이나 중복이 발생했다고 판단할 수 없다.
 
-#### 13.2.3 영향
+특히 5차 인증 세션 데이터는 DMS 비누적 통계의 예상값과 실제 검증값이 다르다는 설명이 포함돼 있었다.
 
-Cutover 중 부하가 발생한 사실은 확인할 수 있지만, 실제 HTTP 성공률과 응답시간을 정량적으로 분석할 수 없다.
+#### 13.2.3 개선 방향
 
-#### 13.2.4 개선 방향
+- DMS 통계와 실제 데이터 행 수 구분
+- 검증 시점별 데이터 기준값 저장
+- 변경 데이터에 대한 PK 비교
+- Cutover 직전 최종 정합성 확인
 
-1. k6 실행을 공통 스크립트로 통일
-2. Prometheus Remote Write 필수 적용
-3. 테스트 시작 직후 Grafana 수집 확인
-4. Summary JSON과 JSONL 동시 저장
-5. 종료 후 결과 파일 및 Grafana 지표 대조
-
-### 13.3 k6 Dropped Iterations Threshold 실패
+### 13.3 V2 데이터 정리의 복구 제한
 
 #### 13.3.1 현상
 
-k6 실행 결과 다음 오류가 출력됐다.
+최종 Cutover에서는 V2 취향 프로필, 추천 데이터 및 AI 메시지 내용을 삭제한다.
 
-    thresholds on metrics 'dropped_iterations' have been crossed
+진행 중인 AI 대화방도 만료 처리한다.
 
-#### 13.3.2 분석
+#### 13.3.2 위험
 
-10분 동안 2,399 Iterations가 완료됐다.
-
-4 Iterations/s를 600초 동안 유지했다면 약 2,400 Iterations가 실행돼야 한다.
-
-그러나 Threshold 실패가 발생했으므로 완료 Iterations가 목표에 가깝다는 이유만으로 PASS 처리할 수 없다.
-
-정확한 Dropped Iterations 수와 발생 시각은 확보되지 않았다.
+Cutover 실패 후 V1으로 라우팅을 복원하더라도 삭제된 V2 데이터는 자동 복원되지 않는다.
 
 #### 13.3.3 개선 방향
 
-- Dropped Iterations 원시 지표 저장
-- 목표 부하 대비 실제 처리량 비교
-- VU 부족 및 응답 지연 여부 분석
-- Threshold 실패 원인 확인
+- 데이터 정리 전 백업 및 기준 상태 확보
+- 정리 대상 및 실행 결과 기록
+- 재시도 전 V2 데이터 재적재 절차 마련
+- 데이터 정리 단계의 실패 시나리오 검증
 
-### 13.4 Cutover 중 ALB 5xx 발생
+### 13.4 V1 자동 복구 검증
 
 #### 13.4.1 현상
 
-15:53경 Production ALB 5xx가 1건 발생했다.
+최종 Cutover Summary에서는 V1 Service Recovery Step이 확인되지 않았다고 명시됐다.
 
 #### 13.4.2 분석
 
-오류 시각이 Cutover 진행 구간과 가까웠다.
-
-그러나 ALB Access Log 및 Write Gate 이벤트 시각이 없어 원인을 확정할 수 없다.
+Cutover 성공 여부와 실패 시 자동 복구 경로의 검증 여부는 다르다.
 
 #### 13.4.3 개선 방향
 
-- ALB Access Log와 Cutover 시각 대조
-- HTTP 상태 코드 및 요청 경로 확인
-- 의도적 Write Gate 차단과 실제 장애 구분
-- ALB 5xx와 Target 5xx 분리 분석
+- Gate ON 이후 실패 주입
+- ALB V1 복원 확인
+- V1 Healthy Target 확인
+- Write Gate OFF 확인
+- V2 사용자 상태 복원 결과 확인
+- Runner 손실 시 수동 복구 테스트
 
 ---
 
 ## 14. 한계 및 미검증 항목
 
-### 14.1 RPO 0 미확정
+### 14.1 최종 RPO 0
 
-PostgreSQL은 Cutover 이후 V1/V2 전체 28,259행의 데이터 해시 일치를 확인했다.
+5차와 최종 회차 모두 Data Reconciliation PASS를 기록했다.
 
-기록된 마지막 생성·수정 시각 역시 Dump 생성보다 약 8일 이전이었다.
+그러나 Preflight의 검증 범위는 DMS 테이블 통계 및 PostgreSQL Catalog 기준값을 중심으로 한다.
 
-그러나 Dump 이후 V1에 성공한 쓰기가 없었다는 로그 증빙은 확보되지 않았다.
+따라서 Cutover 직전 성공한 모든 쓰기가 V2에 반영됐다는 사실까지 확정할 수는 없다.
 
-MySQL 역시 DMS 최종 동기화 및 데이터 정합성 검증 결과가 확보되지 않았다.
+### 14.2 Cutover 중 조회 서비스 가용성
 
-따라서 전체 마이그레이션의 RPO 0은 확정할 수 없다.
+최종 회차의 k6 HTTP 성공률과 응답시간 자료가 제공되지 않았다.
 
-### 14.2 Cutover 중 읽기 서비스 가용성
+따라서 Cutover 중 읽기 서비스 중단 여부를 정량적으로 확정할 수 없다.
 
-k6를 Cutover 전후로 지속 실행했지만 HTTP 성공률과 응답시간이 저장되지 않았다.
+### 14.3 최종 ALB 라우팅
 
-따라서 실제 읽기 서비스 중단 여부 및 지속 시간을 계산할 수 없다.
+Preflight에서 V1=100%, V2=0%를 확인했다.
 
-### 14.3 Write Freeze 지속 시간
+그러나 Cutover 이후 최종 Listener Rule 가중치의 직접 증빙은 추가로 필요하다.
 
-Production Write Gate ON/OFF 시각이 확보되지 않아 정확한 Write Freeze를 계산할 수 없다.
+### 14.4 V1 자동 복구
 
-### 14.4 최종 ALB 라우팅
+최종 Cutover Summary에 V1 Service Recovery Step 미확정이 명시됐다.
 
-Production ALB 요청 유입은 확인했지만 Listener Rule의 최종 V1/V2 가중치 증빙이 없다.
+따라서 실제 장애 상황에서 자동 복구가 정상 동작했는지 별도 검증해야 한다.
 
-### 14.5 데이터베이스 최종 정합성
+### 14.5 수동 Write Gate
 
-PostgreSQL 전체 데이터 정합성 검증은 완료했다.
+수동 Write Gate Workflow는 비상 대응용으로 마련됐다.
 
-그러나 MySQL 최종 DMS Validation 및 실제 데이터 비교 결과는 확보되지 않았다.
+하지만 실제 수동 Write Gate 실행 및 복구 테스트 결과는 제공되지 않았다.
 
-### 14.6 서비스 전체 기능 검증
+### 14.6 DMS 자동 재시작
 
-ECS Running Task 및 ALB Target Health는 정상적으로 유지됐다.
+5차와 최종 회차 모두 DMS 중지 이후 자동 재시작하지 않는다.
 
-그러나 로그인, 온보딩, AI 대화, 추천 조회 및 신규 데이터 쓰기 기능에 대한 전체 검증 결과는 별도 확인이 필요하다.
+따라서 DMS 중지 이후 Cutover 실패 시 수동 복구 절차가 필요하다.
 
 ---
 
@@ -822,66 +915,87 @@ ECS Running Task 및 ALB Target Health는 정상적으로 유지됐다.
 ### 15.1 개선 항목
 
 | 개선 항목 | 적용 방향 | 검증 기준 |
-| --- | --- | --- |
-| k6 실행 | 공통 실행 스크립트 사용 | JSONL/Summary 생성 |
-| k6 모니터링 | Prometheus Remote Write 적용 | Grafana 실시간 수집 |
-| k6 Threshold | Dropped Iterations 분석 | Threshold PASS |
-| ALB 5xx | Access Log 분석 | 오류 원인 식별 |
+|---|---|---|
+| Preflight | 검증 결과 및 기준값 자동 저장 | PASS/FAIL 추적 |
+| Cutover | 단계별 실행 시간 기록 | 병목 식별 |
 | Write Freeze | Gate ON/OFF 자동 기록 | 지속 시간 측정 |
-| Production RDS | 전용 지표 수집 | CPU/Memory/Latency 확인 |
-| DMS | Validation 결과 저장 | 정합성 확인 |
-| PostgreSQL | Dump 이후 성공 쓰기 이력 확인 | RPO 0 검증 |
-| ALB 전환 | Listener Rule 결과 저장 | V1 0% / V2 100% |
-| 기능 검증 | 로그인/조회/쓰기 Smoke Test | 주요 기능 정상 |
-| 모니터링 | Production/Staging 대시보드 분리 | 환경별 지표 구분 |
+| MySQL | DMS 통계와 실제 데이터 비교 | 데이터 정합성 검증 |
+| PostgreSQL | Dump 이후 쓰기 이력 확인 | RPO 0 검증 |
+| ALB | 최종 Listener Rule 가중치 저장 | V1 0% / V2 100% |
+| ECS | Cutover 이후 Health 검증 | Healthy 유지 |
+| k6 | Summary 및 Prometheus Remote Write | HTTP 성공률/p95 확보 |
+| V2 데이터 정리 | 실행 결과 및 백업 확보 | 재시도 가능 |
+| V1 복구 | 장애 주입 테스트 | 자동 복구 검증 |
+| 수동 Write Gate | 비상 쓰기 허용 테스트 | 쓰기 정상 재개 |
+| DMS 복구 | 수동 재시작 Runbook | 복제 재개 확인 |
 
-### 15.2 관측성 개선
+### 15.2 Write Freeze 추가 단축
 
-향후 Production Cutover에서는 다음 항목을 우선 개선한다.
+5차와 최종 회차 비교 결과 Write Freeze가 36초 단축됐다.
 
-1. k6 HTTP Success/Failure Rate 실시간 수집
-2. k6 HTTP p95/p99 및 Dropped Iterations 저장
-3. ALB 5xx 발생 시각과 Access Log 연계
-4. Production RDS 전용 지표 구성
-5. GitHub Actions 단계별 KST 타임스탬프 저장
-6. V1/V2 트래픽 전환 전후 로그 비교
-7. PostgreSQL Dump 이후 쓰기 발생 여부 검증 자동화
+향후에는 Gate ON 이후 각 단계의 시간을 분리 측정해 병목을 파악한다.
+
+특히 DMS 최종 동기화 대기, V2 데이터 정리, ALB 전환 및 Health Check에 소요되는 시간을 확인한다.
+
+단, Write Freeze 단축을 위해 데이터 정합성 및 안전성 검증을 생략하지 않는다.
+
+### 15.3 복구 안정성 개선
+
+최종 Cutover에서는 실패 시 V1 복원 및 Gate 해제 절차가 구체화됐다.
+
+그러나 V2 데이터 정리와 DMS 중지 이후 복구는 자동으로 완결되지 않는다.
+
+따라서 다음 실패 시나리오를 검증해야 한다.
+
+1. Gate ON 직후 실패
+2. DMS 중지 전 실패
+3. DMS 중지 이후 실패
+4. V2 데이터 정리 이후 실패
+5. ALB 전환 중 실패
+6. Gate OFF 이전 Workflow 취소
+7. GitHub Actions Runner 손실
+8. AWS Control Plane 장애
 
 ---
 
 ## 16. 최종 결론
 
-2026년 10월 19일 NeedU V1 → V2 Production 마이그레이션에서는 MySQL DMS Full Reload 및 CDC를 시작하고, PostgreSQL Dump/Restore를 통해 데이터를 이전했다.
+2026년 10월 19일 수행한 NeedU V1 → V2 Production 마이그레이션에서는 5차와 최종 회차 모두 Preflight 및 Cutover 자동화가 성공했다.
 
-PostgreSQL은 V1 EC2와 V2 Production RDS 간 4개 대상, 총 28,259행에 대해 다음 검증을 완료했다.
+5차와 최종 회차의 Preflight는 각각 20개 검증 항목에서 PASS 20건, FAIL 0건을 기록했다.
 
-- 대상별 행 수 일치
-- PK 및 스키마 구조 일치
-- PK 정렬 기반 전체 데이터 해시 일치
-- 임베딩 벡터 데이터 포함 정합성 확인
-- 데이터 생성·수정 시각 일치
-- Dump 이후 생성 시각을 가진 문서 0건
+DNS, ALB, ECS, RDS, DMS 및 대상 데이터베이스 검증이 모두 PASS했다.
 
-이를 통해 PostgreSQL의 Cutover 이후 데이터 정합성은 PASS로 판정했다.
+MySQL은 전체 22개 테이블과 주요 데이터 행 수를 검증했으며, DMS Full Load 100% 및 Validation Pending/Failed 없음이 확인됐다.
 
-다만 Dump 이후 V1에 성공한 쓰기가 없었다는 증빙은 확보되지 않아 RPO 0은 추가 검증이 필요하다.
+PostgreSQL은 총 28,259행의 Catalog 데이터와 임베딩 타입 및 인덱스 구성을 검증했다.
 
-Production Cutover 전후 Grafana 분석에서는 Production ALB로 최대 약 6.1 RPS의 요청이 유입됐으며, ECS FE/BE/AI는 각각 Running Task 2개를 유지했다.
+두 회차 모두 데이터 검증 결과가 PASS했으며, PostgreSQL Catalog 데이터 행 수와 구조는 동일했다.
 
-ALB Frontend와 Backend는 Healthy Host 2개, Unhealthy Host 0개를 유지했다.
+MySQL에서는 인증 세션 데이터가 150행에서 155행으로, AI 대화방 데이터가 229행에서 230행으로 증가했다.
 
-DMS CDC Source/Target Latency는 약 4초에서 0초로 감소했다.
+이는 두 검증 시점 사이의 데이터 변화이며, 두 회차 모두 해당 검증은 PASS했다.
 
-다만 15:53경 ALB 5xx 1건이 관측됐고, 15:55경 Target Response Time p95가 약 270ms까지 일시적으로 상승했다.
+Cutover 소요 시간은 5차 3분 12초에서 최종 2분 37초로 35초 단축됐다.
 
-이후 지속적인 5xx 증가나 Target Health 악화는 관측되지 않았다.
+Write Freeze 역시 5차 2분 9초에서 최종 1분 33초로 36초 단축됐다.
 
-k6는 10분 동안 2,399 Iterations를 완료했지만 Summary 파일 생성과 Prometheus 지표 전송에 실패했다.
+이는 각각 약 18.2%, 27.9% 감소한 결과다.
 
-따라서 Cutover 중 실제 HTTP 성공률, 실패율, p95 및 서비스 중단 시간을 정량적으로 검증하지 못했다.
+최종 Cutover에서는 실패 또는 취소가 Gate OFF 전에 발생하면 ALB를 V1으로 복원하고 V1 Healthy Target을 확인한 뒤 Gate를 해제하는 복구 정책이 적용됐다.
 
-또한 Production Write Freeze, 최종 ALB 라우팅 가중치, MySQL 최종 데이터 정합성 및 RPO 0은 추가 증빙이 필요하다.
+또한 V2 사용자 상태 복원을 시도하도록 설계됐다.
 
-**최종 판정: Production Cutover 완료 보고 / PostgreSQL 데이터 정합성 PASS / ECS 및 ALB Target Health 정상 / DMS CDC 지연 감소 / k6 가용성 및 MySQL 최종 정합성·RPO 0 미확정**
+다만 V2 데이터 정리 결과는 자동 복원되지 않으며, DMS도 중지 이후 자동으로 재시작하지 않는다.
 
-이번 Production 마이그레이션을 통해 실제 운영 환경에서의 전환 절차와 인프라 상태를 관측했으며, 향후에는 Cutover 단계별 실행 기록과 k6 지표 수집을 자동화해 데이터 정합성과 서비스 가용성을 정량적으로 검증할 필요가 있다.
+따라서 Cutover 실패 후 재시도하려면 V2 데이터 재적재 및 DMS 복구 절차가 필요하다.
+
+또한 V1 Service Recovery Step은 미확정으로 보고됐으므로 실제 장애 상황에서의 자동 복구 성공 여부는 별도 검증해야 한다.
+
+**최종 판정: 5차 및 최종 Preflight 20/20 PASS / Cutover SUCCESS / 최종 Cutover 157초 / Write Freeze 93초 / 5차 대비 Cutover 35초 단축 및 Write Freeze 36초 단축 / 대상 데이터베이스 사전 검증 PASS / 최종 RPO 0 및 HTTP 가용성 추가 증빙 필요**
+
+이번 최종 Production 마이그레이션에서는 이전 회차와 동일한 사전 검증 항목을 통과하면서 Cutover와 Write Freeze 시간을 단축했다.
+
+또한 데이터 정리 및 실패 복구 정책의 적용 범위와 한계를 명확하게 확인했다.
+
+이를 통해 실제 Production 환경에서 V1에서 V2로 전환하는 자동화 절차의 성공과 운영 전환 시간의 개선을 확인했다.
