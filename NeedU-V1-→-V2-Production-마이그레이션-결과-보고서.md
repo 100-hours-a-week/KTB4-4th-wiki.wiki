@@ -507,7 +507,6 @@ Cutover 진행 구간과 가까운 시점이지만, Access Log가 없어 정확�
 | Backend | 0 |
 | AI | 0 |
 
-![Production ECS Pending Task](https://github.com/user-attachments/assets/a88f041b-0cc1-425f-b9c1-8a84d7c48e1d)
 
 관측 구간에서 Pending Task는 발생하지 않았다.
 
@@ -517,6 +516,9 @@ Cutover 진행 구간과 가까운 시점이지만, Access Log가 없어 정확�
 | --- | ---: | ---: |
 | Frontend | 2 | 0 |
 | Backend | 2 | 0 |
+
+![Production ECS Pending Task](https://github.com/user-attachments/assets/a88f041b-0cc1-425f-b9c1-8a84d7c48e1d)
+
 
 ![Production ALB Target Health](https://github.com/user-attachments/assets/75d47540-0fef-4935-8ad6-136776d9915b)
 
