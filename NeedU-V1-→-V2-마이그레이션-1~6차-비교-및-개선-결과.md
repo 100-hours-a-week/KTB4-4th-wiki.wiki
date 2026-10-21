@@ -157,6 +157,9 @@ V1·V2 Target 사전 연결
 
 6차의 93초는 Workflow가 Gate의 HTTP 503을 확인한 시점부터 Gate OFF를 확인한 시점까지의 시간이다. CloudTrail의 AWS Rule 생성·삭제 시각으로 계산한 실제 Rule 유지 시간은 일반 쓰기 102초, 인증 Callback 103초다.
 
+<img width="740" height="387" alt="image" src="https://github.com/user-attachments/assets/05637a4b-ad2d-430b-9aa3-8e63e2b92253" />
+
+
 ### 2.2 1차 → 2차: DNS에서 ALB로 전환
 
 - [1차 Staging 마이그레이션 리허설 결과 보고서](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/V1-%E2%86%92-V2-Staging-%EB%A7%88%EC%9D%B4%EA%B7%B8%EB%A0%88%EC%9D%B4%EC%85%98-1%EC%B0%A8-%EB%A6%AC%ED%97%88%EC%84%A4-%EA%B2%B0%EA%B3%BC-%EB%B3%B4%EA%B3%A0%EC%84%9C)
