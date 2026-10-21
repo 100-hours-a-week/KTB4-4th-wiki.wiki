@@ -1,6 +1,7 @@
 ## 목차
 
 1. [개요](#1-개요)
+   - [V2 설계 기준과 Cutover 방식 선정](#13-v2-설계-기준과-cutover-방식-선정)
 2. [회차별 개선 결과](#2-회차별-개선-결과)
 3. [최종 Production Cutover 실행 결과](#3-최종-production-cutover-실행-결과)
 4. [V1 → V2 트래픽 전환 검증](#4-v1--v2-트래픽-전환-검증)
@@ -8,8 +9,7 @@
 6. [데이터 검증 결과](#6-데이터-검증-결과)
 7. [복구 절차](#7-복구-절차)
 8. [핵심 개선 성과](#8-핵심-개선-성과)
-9. [검증에 사용한 AWS 지표](#9-검증에-사용한-aws-지표)
-10. [결론](#10-결론)
+9.  [결론](#10-결론)
 
 ---
 
@@ -57,6 +57,84 @@ V1 EC2 환경에서 V2 ECS·RDS 환경으로 전환하는 과정에서 다음 �
 | 쓰기 제한 시간 | CloudTrail의 Write Gate Rule 생성부터 삭제까지의 시간 |
 | Workflow 실행 시간 | GitHub Actions Run 및 Job 기록의 시작부터 종료까지의 시간 |
 | 관측 구간 | 2026-10-19 15:48~16:01 KST |
+
+### 1.3 V2 설계 기준과 Cutover 방식 선정
+
+#### 1.3.1 V2 목표 사용자 및 트래픽
+
+V2는 서비스 출시 약 14개월 후의 성장 규모를 다음과 같이 설정했다.
+
+| 항목 | V2 설계값 |
+|---|---:|
+| 목표 시점 | 서비스 출시 약 14개월 후 |
+| MAU | 약 291,900명 |
+| DAU | 약 72,975명 |
+| Peak API Traffic | 약 101~122 RPS |
+| Peak Write | 약 49 QPS |
+| AI Inference Traffic | 약 4.87 RPS |
+| 서비스 가용성 목표 | 월간 99% 이상 |
+
+이에 맞춰 ECS 다중 Task, ALB, Rolling Deployment 및 Auto Scaling 구조를 설계했다. Production Cutover에서는 실제 요청 흐름, Target Health, 오류 지표와 Write Gate 시간을 확인했다.
+
+#### 1.3.2 평가 기준
+
+V2의 월간 가용성 SLO는 99% 이상이다. Cutover에서는 이를 다음 운영 지표로 확인했다.
+
+| 구분 | 기준 |
+|---|---|
+| 읽기 연속성 | 전환 전후 ALB 요청 유입 및 V1 → V2 처리 대상 이동 |
+| 처리 용량 | Healthy Target 유지 및 서비스별 Running Task 2개 |
+| 오류 | Target 5xx, Target 연결 오류, ALB 연결 거부 |
+| 쓰기 제한 | Write Gate 120초 이하 |
+| 데이터 | DMS Validation Pending/Failed 0건 및 DB 검증 PASS |
+
+- [Google SRE: Service Level Objectives](https://sre.google/sre-book/service-level-objectives/)
+- [Google SRE: Availability Table](https://sre.google/sre-book/availability-table/)
+
+#### 1.3.3 SLO와 이번 Cutover 결과
+
+30일을 720시간으로 계산하면 99% SLO의 월간 오류 예산은 다음과 같다.
+
+```text
+720시간 × 1%
+= 7.2시간
+= 7시간 12분
+= 25,920초
+```
+
+이번 Production Cutover의 AWS Rule 유지 시간은 일반 쓰기 102초, 인증 Callback 103초였다. 103초를 전체 서비스 비가용 시간으로 보수적으로 환산하면 다음과 같다.
+
+```text
+월간 시간 기반 가용성
+= (2,592,000초 - 103초) ÷ 2,592,000초 × 100
+= 약 99.996%
+
+99% 월간 오류 예산 사용률
+= 103초 ÷ 25,920초 × 100
+= 약 0.4%
+```
+
+실제 전환에서는 읽기 요청을 계속 처리하고 쓰기와 인증만 제한했다. 따라서 103초를 전체 중단으로 보는 위 계산은 실제 영향보다 보수적인 값이며, V2의 99% SLO 오류 예산 중 약 0.4%에 해당한다.
+
+#### 1.3.4 방식 선정과 중단 시간 개선
+
+Application은 V1과 V2를 ALB에 함께 준비한 뒤 트래픽을 전환했고, 데이터 정합성 확보를 위해 전환 전에 짧은 Write Gate를 적용했다.
+
+```text
+V1·V2 Target 사전 연결
+→ V1 100 / V2 0
+→ Write Gate ON
+→ DMS 중지 및 데이터 검증
+→ V1 0 / V2 100
+→ V2 Target Health 확인
+→ Write Gate OFF
+```
+
+쓰기까지 완전한 무중단으로 만들려면 호환 스키마, Expand–Migrate–Contract, Dual Write 또는 Active-Active 구조가 필요하다. 현재 V2의 99% SLO에서는 이러한 복잡성을 추가하기보다 DMS CDC와 짧은 Write Gate로 데이터 정합성을 확보하는 방식을 선택했다.
+
+동시에 쓰기 제한을 최소화하기 위해 PostgreSQL 사전 적재, V2 ECS 사전 기동, Health Check, DMS 중지, 데이터 검증, ALB 전환 및 Gate 해제를 반복적으로 개선하고 자동화했다. 그 결과 쓰기 제한 시간은 1차 최소 46분 35초에서 최종 Production 일반 쓰기 102초, 인증 Callback 103초로 단축됐다.
+
+- [AWS Prescriptive Guidance: Cutover](https://docs.aws.amazon.com/prescriptive-guidance/latest/replatform-mainframe-apps-shared-db2/cutover.html)
 
 ---
 
@@ -342,8 +420,7 @@ V2 Frontend p95는 전환 직후 416.1ms였고 15:57에는 71.4ms로 낮아졌�
 | 항목 | 결과 |
 |---|---|
 | Workflow | Prod Migration Cutover |
-| Run ID | `39212282137` |
-| Head SHA | `13a2da9aa86062fbcabbf1cb5a4e3633b455ad05` |
+| |
 | 전체 결과 | success |
 | Preflight Job | success |
 | Cutover Job | success |
@@ -577,42 +654,7 @@ CloudTrail과 CloudWatch 기록에서 V1 요청 처리 후 V2 요청 처리가 �
 
 ---
 
-## 9. 검증에 사용한 AWS 지표
-
-| Namespace | Metric | Statistic |
-|---|---|---|
-| AWS/ApplicationELB | RequestCount | Sum |
-| AWS/ApplicationELB | RequestCountPerTarget | Sum |
-| AWS/ApplicationELB | HealthyHostCount | Minimum |
-| AWS/ApplicationELB | UnHealthyHostCount | Maximum |
-| AWS/ApplicationELB | HTTPCode_Target_5XX_Count | Sum |
-| AWS/ApplicationELB | HTTPCode_ELB_5XX_Count | Sum |
-| AWS/ApplicationELB | HTTP_Fixed_Response_Count | Sum |
-| AWS/ApplicationELB | TargetConnectionErrorCount | Sum |
-| AWS/ApplicationELB | RejectedConnectionCount | Sum |
-| AWS/ApplicationELB | ActiveConnectionCount | Sum |
-| AWS/ApplicationELB | NewConnectionCount | Sum |
-| AWS/ApplicationELB | ClientTLSNegotiationErrorCount | Sum |
-| AWS/ApplicationELB | TargetResponseTime | p95 |
-| ECS/ContainerInsights | RunningTaskCount | Minimum |
-
-검증 정보:
-
-- Region: `ap-northeast-2`
-- ALB: `needu-prod-alb`
-- V1 Target Group: `needu-prod-v1`
-- V2 Frontend Target Group: `needu-prod-fe`
-- V2 Backend Target Group: `needu-prod-be`
-- ECS Cluster: `needu-prod-cluster`
-- Period: 60초
-- 주요 관측 구간: 2026-10-19 15:48~16:01 KST
-- Control Plane 기록: AWS CloudTrail
-- 실행 기록: GitHub Actions Run `39212282137`
-- 애플리케이션 로그: CloudWatch Logs Insights
-
----
-
-## 10. 결론
+## 9. 결론
 
 NeedU V1 → V2 마이그레이션은 6차례의 실행을 통해 DNS 기반 수동 전환에서 ALB 기반 자동 Cutover로 개선됐다.
 
