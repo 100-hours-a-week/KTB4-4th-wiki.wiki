@@ -251,9 +251,15 @@ kubeadm은 Kubernetes Cluster를 Bootstrap하는 도구이며 Machine Provisioni
 
 **kubeadm의 장점 및 미선정 이유**
 
-kubeadm 기반 Kubernetes는 Pod 배치 우선순위, Node 장애 판단 시간, etcd 백업·복구 방식 등을 직접 설정할 수 있다는 장점이 있다. 따라서 Kubernetes의 내부 동작을 세밀하게 조정하거나 자체 서버에서 Cluster를 운영해야 하는 경우 유리하다.
+kubeadm 기반 Kubernetes는 다음과 같은 설정을 직접 변경할 수 있다는 장점이 있다.
 
-그러나 Need U V3에서 필요한 **3-AZ 분산 배치, Workload별 Node 분리, 장애 발생 시 Pod 재배치**는 EKS에서도 구현할 수 있다. 별도로 Kubernetes 내부 동작을 변경할 요구사항이 없으므로, Control Plane 운영 부담을 줄일 수 있는 **EKS를 선정한다.**
+- **Pod 배치 우선순위:** CPU·Memory 여유가 많은 Node를 우선 선택하도록 Scheduler의 점수 계산 기준과 가중치를 변경할 수 있다.
+- **Node 장애 판단 시간:** Node가 상태 정보를 보내지 않을 때 몇 초 후 장애로 판단할지 설정할 수 있다. 예를 들어 기본 유예 시간을 50초에서 30초로 조정할 수 있다.
+- **etcd 백업·복구:** Kubernetes의 Deployment, Service, Secret 등 Cluster 상태 정보가 저장된 etcd의 Snapshot을 직접 생성하고, 장애 발생 시 해당 Snapshot으로 복원할 수 있다.
+
+그러나 Need U V3에서는 Scheduler의 점수 계산 방식을 변경하거나 Node 장애 판단 시간을 직접 조정할 요구사항이 없다. Pod의 분산과 Workload별 Node 분리는 EKS의 기본 Kubernetes 기능으로 구현할 수 있으며, Kubernetes 리소스는 GitOps 및 별도 백업 체계로 복구할 수 있다.
+
+따라서 **이러한 세부 제어 기능보다 Control Plane 운영 부담을 줄이는 것이 중요하므로 EKS를 선정한다.**
 
 ---
 
