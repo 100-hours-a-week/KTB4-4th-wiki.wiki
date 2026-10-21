@@ -533,8 +533,11 @@ CloudTrail과 CloudWatch 기록에서 V1 요청 처리 후 V2 요청 처리가 �
 ### 5.5 DMS CDC Latency
 
 ![DMS CDC Latency](https://github.com/user-attachments/assets/6241aaa0-d063-4498-9e6b-a9c920b60f0b)
+`CDCLatencyTarget`: Source에서 발생한 변경사항이 Target에 적용되기까지의 지연
 
 ![DMS CDC Latency 추가 관측](https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca)
+`CDCLatencySource`: Source에서 발생한 변경사항을 DMS가 읽는 과정의 지연
+
 
 - CDC 지연이 약 4초에서 0초로 감소한 구간 확인
 - DMS Full Load 100%
