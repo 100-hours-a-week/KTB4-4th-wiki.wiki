@@ -129,11 +129,30 @@ V1·V2 Target 사전 연결
 → Write Gate OFF
 ```
 
-쓰기까지 완전한 무중단으로 만들려면 호환 스키마, Expand–Migrate–Contract, Dual Write 또는 Active-Active 구조가 필요하다. 현재 V2의 99% SLO에서는 이러한 복잡성을 추가하기보다 DMS CDC와 짧은 Write Gate로 데이터 정합성을 확보하는 방식을 선택했다.
+전환 구간의 쓰기 처리 방식으로 다음 대안을 검토했다.
+
+| 방식 | 전환 중 쓰기 처리 | 고려사항 |
+|---|---|---|
+| Write Freeze | 짧은 시간 쓰기를 503으로 차단 | 구현이 단순하고 데이터 기준점을 명확히 만들 수 있음 |
+| Queue | 요청을 Queue에 저장하고 전환 후 V2 DB에 반영 | 비동기 응답, 순서·중복·재시도·DLQ 및 멱등성 처리 필요 |
+| Dual Write | V1·V2 DB에 동시에 저장 | 한쪽만 성공할 때 데이터 불일치와 복구 처리 필요 |
+| ProxySQL | Query Rule로 쓰기 DB를 V1에서 V2로 변경 | 라우팅 도구이며 두 DB의 동기화와 트랜잭션 정합성을 해결하지 않음 |
+| Transactional Outbox | DB 변경과 Outbox Event를 같은 Transaction으로 저장한 뒤 V2에 전달 | 모든 쓰기 경로에 Outbox·Relay·Consumer와 중복 처리 로직 필요 |
+
+Queue 방식은 Write Gate 동안 요청을 잃지 않고 전환 후 처리할 수 있지만 즉시 처리 API를 비동기 방식으로 바꿔야 한다. Amazon SQS Standard Queue는 메시지를 한 번 이상 전달할 수 있으므로 Consumer의 멱등성 처리도 필요하다.
+
+ProxySQL은 Query Rule과 Hostgroup으로 쓰기 대상을 바꿀 수 있지만, 진행 중인 Transaction과 V1·V2 데이터 동기화는 별도로 처리해야 한다. 따라서 DMS CDC나 Dual Write를 대체하지 않는다.
+
+Transactional Outbox는 하나의 DB 변경과 Event 발행을 원자적으로 묶는 방식이다. 이번 마이그레이션에 적용하려면 V1의 모든 쓰기 경로를 변경하고 Relay와 V2 Consumer를 새로 운영해야 하므로, 한 번의 Cutover를 위해 도입하지 않았다.
+
+NeedU는 V2의 99% SLO와 데이터 정합성을 기준으로 **DMS CDC + 120초 이내 Write Freeze**를 선택했다.
 
 동시에 쓰기 제한을 최소화하기 위해 PostgreSQL 사전 적재, V2 ECS 사전 기동, Health Check, DMS 중지, 데이터 검증, ALB 전환 및 Gate 해제를 반복적으로 개선하고 자동화했다. 그 결과 쓰기 제한 시간은 1차 최소 46분 35초에서 최종 Production 일반 쓰기 102초, 인증 Callback 103초로 단축됐다.
 
 - [AWS Prescriptive Guidance: Cutover](https://docs.aws.amazon.com/prescriptive-guidance/latest/replatform-mainframe-apps-shared-db2/cutover.html)
+- [AWS Prescriptive Guidance: Transactional Outbox Pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
+- [Amazon SQS: At-least-once Delivery](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html)
+- [ProxySQL: Read/Write Split](https://proxysql.com/documentation/proxysql-read-write-split-howto)
 
 ---
 
@@ -155,9 +174,6 @@ V1·V2 Target 사전 연결
 | 결과 | DNS 전환 | ALB 전환 | 절차 단축 | 자동화 | Production 적용 | Production 전환 성공 |
 
 6차의 93초는 Workflow가 Gate의 HTTP 503을 확인한 시점부터 Gate OFF를 확인한 시점까지의 시간이다. CloudTrail의 AWS Rule 생성·삭제 시각으로 계산한 실제 Rule 유지 시간은 일반 쓰기 102초, 인증 Callback 103초다.
-
-<img width="740" height="387" alt="image" src="https://github.com/user-attachments/assets/05637a4b-ad2d-430b-9aa3-8e63e2b92253" />
-
 
 ### 2.2 1차 → 2차: DNS에서 ALB로 전환
 
@@ -532,11 +548,8 @@ CloudTrail과 CloudWatch 기록에서 V1 요청 처리 후 V2 요청 처리가 �
 ### 5.5 DMS CDC Latency
 
 ![DMS CDC Latency](https://github.com/user-attachments/assets/6241aaa0-d063-4498-9e6b-a9c920b60f0b)
-`CDCLatencyTarget`: Source에서 발생한 변경사항이 Target에 적용되기까지의 지연
 
 ![DMS CDC Latency 추가 관측](https://github.com/user-attachments/assets/cd5fd825-96ec-4c7e-aa69-2a71279c49ca)
-`CDCLatencySource`: Source에서 발생한 변경사항을 DMS가 읽는 과정의 지연
-
 
 - CDC 지연이 약 4초에서 0초로 감소한 구간 확인
 - DMS Full Load 100%
