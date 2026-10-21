@@ -1,5 +1,3 @@
-# NeedU V1 → V2 마이그레이션 리허설 및 Production Cutover 결과
-
 ## 목차
 
 1. [개요](#1-개요)
