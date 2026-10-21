@@ -342,6 +342,39 @@ EKS Managed Node Group은 EC2 Node의 Provisioning과 Lifecycle을 관리하며,
 > **Node는 EC2로 유연하게 구성하면서 Lifecycle 관리 부담을 줄일 수 있다는 점이 EKS 선택의 세 번째 이유다.**
 > 
 
+### 6.4.1 EC2 Managed Node Group과 Self-managed EC2 Node 비교
+
+EKS에서는 Worker Node를 직접 생성·관리하는 **Self-managed EC2 Node**와 AWS가 Node Lifecycle을 관리하는 **EC2 Managed Node Group**을 선택할 수 있다.
+
+두 방식 모두 EC2에서 Pod를 실행하지만, Node 생성·Cluster 등록·업데이트·교체 과정의 관리 주체가 다르다.
+
+| 항목 | Self-managed EC2 Node | EC2 Managed Node Group |
+| --- | --- | --- |
+| EC2 생성 | 직접 구성 | EKS가 관리 |
+| Cluster 등록 | Bootstrap 직접 구성 | 자동 등록 |
+| Node Update | 새 AMI 적용 및 교체 절차 직접 구현 | 관리형 업데이트 지원 |
+| Pod Drain | 직접 실행·자동화 | 관리형 업데이트 시 자동 수행 |
+| 장애 Node 교체 | ASG 등 별도 구성 | Node Auto Repair 지원 |
+| OS / Bootstrap 설정 | 높은 자유도 | Custom AMI·Launch Template 등 지원 |
+| Node Auto Scaling | 별도 구성 | 별도 Autoscaler 구성 필요 |
+| 운영 부담 | 높음 | 상대적으로 낮음 |
+
+#### Self-managed EC2 Node의 장점
+
+Self-managed Node는 Node의 생성부터 종료까지 직접 제어할 수 있다.
+
+예를 들어 특정 Kernel 설정이나 Container Runtime을 변경하거나, Node 교체 시 Pod를 이동시키는 순서와 종료 조건을 독자적으로 구현해야 하는 경우 유리하다.
+
+#### Need U V3의 선정 이유
+
+Need U V3에서는 API, WebSocket, Worker를 여러 Node에 배치하지만, Kernel이나 Container Runtime을 특별히 수정하거나 Node 교체 절차를 직접 구현해야 할 요구사항은 없다.
+
+Managed Node Group에서도 Instance Type 선택, Workload별 Node Group 분리, Custom AMI 및 Node Auto Scaling 구성이 가능하다.
+
+단, Managed Node Group 자체가 Pod의 Resource 요구량에 따라 Node를 자동 확장하는 것은 아니므로 Cluster Autoscaler나 Karpenter 등의 별도 구성이 필요하다.
+
+따라서 **Node 설정의 세부 제어보다 생성·등록·업데이트·교체 과정의 운영 부담을 줄이는 것이 중요하므로 EC2 Managed Node Group을 선정한다.**
+
 ---
 
 ## 7. Node 실행 방식
