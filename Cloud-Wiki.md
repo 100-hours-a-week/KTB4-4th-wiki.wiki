@@ -29,7 +29,7 @@ M8 - [부하 테스트 시나리오 설계 및 구현](https://github.com/100-ho
 
 M11 - [배포 이후 이슈 리포트 작성](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M11-%E2%80%90-%EB%B0%B0%ED%8F%AC-%EC%9D%B4%ED%9B%84-%EC%9D%B4%EC%8A%88-%EB%A6%AC%ED%8F%AC%ED%8A%B8-%EC%9E%91%EC%84%B1)
 
-M12 - [병목 지점 분석 및 비용 예측](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/%EB%B3%91%EB%AA%A9-%EC%A7%80%EC%A0%90-%EB%B6%84%EC%84%9D-%EB%B0%8F-%EB%B9%84%EC%9A%A9-%EC%98%88%EC%B8%A1)
+M12 - [병목 지점 분석 및 비용 예측](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M12-%E2%80%90-%EB%B3%91%EB%AA%A9-%EC%A7%80%EC%A0%90-%EB%B6%84%EC%84%9D-%EB%B0%8F-%EB%B9%84%EC%9A%A9-%EC%98%88%EC%B8%A1)
 
 ### v2: 확장 가능한 클라우드 아키텍처
 M13 - [현재 Docker Compose 기반 구조의 한계 분석](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/M13-%E2%80%90-%ED%98%84%EC%9E%AC-Docker-Compose-%EA%B8%B0%EB%B0%98-%EA%B5%AC%EC%A1%B0%EC%9D%98-%ED%95%9C%EA%B3%84-%EB%B6%84%EC%84%9D)
