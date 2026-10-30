@@ -1,5 +1,3 @@
-# Need U V3 Kubernetes 아키텍처 설계
-
 ## 1. Kubernetes 도입 판단
 
 V2는 Backend·Frontend·AI Server를 ECS와 Fargate의 독립 Service로 운영합니다. V3에서는 여러 팀이 서로 다른 배포 주기로 API, WebSocket/SSE, Queue Worker, Batch를 운영한다고 가정합니다.
