@@ -933,7 +933,7 @@ failureThreshold = ceil(Startup 허용시간 ÷ periodSeconds)
 
 ## 최종 구조
 
-<img width="850" height="450" alt="image" src="https://github.com/user-attachments/assets/f303f1b8-17df-47ea-8987-a7b8b6a68d62" />
+<img width="850" height="450" alt="image" src="https://github.com/user-attachments/assets/c288426d-d2ae-40b1-aeb7-335cbafa6a53" />
 
 
 > Need U V3는 Dev·Production EKS를 분리하고 Production을 3 AZ로 구성한다. 기능별 Backend Deployment는 동일한 Spring Image를 유지하면서 독립적인 ClusterIP Service·Replica·배포·Auto Scaling 정책을 갖는다. 외부 요청은 Gateway API와 ALB, 내부 통신은 ClusterIP와 Istio Ambient, Pod 네트워크는 AWS VPC CNI와 NetworkPolicy를 사용한다.
