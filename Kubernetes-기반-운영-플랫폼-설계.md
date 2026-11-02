@@ -29,9 +29,11 @@ V3는 여러 팀이 같은 인프라를 공유하면서도 배포와 자원 정�
 | DAU | 약 72,975 | 약 7,250,000 |
 | Peak Hour 사용자 | 약 14,595 | 약 1,450,000 |
 | Peak API | 약 101~122 RPS | 약 10,800~13,000 RPS |
-| AI Inference | 약 4.87 RPS | 약 520 RPS |
+| AI Inference | 약 4.87 RPS | 약 483 RPS |
 
 V3는 국내 대표 선물 서비스 규모를 가정합니다. DAU/MAU 25%, Peak Hour 20%, 사용자당 API 25~30회, AI 이용률 40%, 사용자당 추론 3회를 적용해 인프라 설계 기준을 산정했습니다.
+
+AI 추론량은 `Peak Hour 사용자 1,450,000 × AI 이용률 40% × 3회 ÷ 3,600초 ≈ 483 RPS`로 계산합니다.
 
 ---
 
@@ -168,7 +170,7 @@ Dev는 Production 수준의 SLO와 Peak 처리 용량을 보장하는 환경이 
 | 구분 | 초기 수량 | 역할 |
 | --- | --- | --- |
 | `system-ng` | 2 | Argo CD, KEDA, Controller, 수집기 |
-| `application-ng` | 3 | Frontend, Backend API, AI Worker |
+| `application-ng` | 3 | Frontend, Backend API, AI Worker, AI FastAPI |
 
 System Node 2개는 서로 다른 AZ에 배치하고, Application Node는 초기에는 3 AZ에 하나씩 배치합니다. 이 수량은 배치 예시이며, AZ당 Peak 50% 처리 용량을 검증한 결과가 아닙니다. System Node를 분리하는 이유는 애플리케이션의 높은 부하가 배포·확장·관측 기능에 영향을 주지 않도록 하기 위해서입니다.
 
@@ -181,7 +183,7 @@ System Node 2개는 서로 다른 AZ에 배치하고, Application Node는 초기
 | Namespace | 역할 | 분리 이유 |
 | --- | --- | --- |
 | `frontend` | Next.js, 화면 경로용 Ingress | Repository·배포 주기 분리 |
-| `backend` | Spring API, AI Worker, API 경로용 Ingress | 동일 Backend Image와 권한 관리 |
+| `backend` | Spring API·AI Worker·AI FastAPI, API 경로용 Ingress | 애플리케이션 실행 단위를 함께 관리하되 Image와 권한은 Workload별로 구분 |
 | `argocd` | GitOps Controller | 배포 권한 분리 |
 | `monitoring` | Metrics·Logs 수집기 | 관측 구성요소 분리 |
 | `keda` | KEDA Controller | Queue Scaling 관리 |
@@ -201,7 +203,8 @@ System Node 2개는 서로 다른 AZ에 배치하고, Application Node는 초기
 | `backend` | `recommendation-api` | 동일 Spring Image | 추천 요청 Pool |
 | `backend` | `social-api` | 동일 Spring Image | 친구·알림 요청 Pool |
 | `backend` | `ai-api` | 동일 Spring Image | AI 대화 요청·SSE 연결 Pool |
-| `backend` | `ai-worker` | 동일 Spring Image | V3 Stream 소비·Vertex AI 호출(구현 예정) |
+| `backend` | `ai-worker` | 동일 Spring Image | V3 Stream 소비·AI FastAPI 호출(구현 예정) |
+| `backend` | `ai-fastapi` | 별도 AI FastAPI Image | 대화·추천 로직, Vertex AI 모델 호출 |
 
 Backend API Deployment는 동일한 Spring Image를 사용합니다. 각 Pod에는 현재 모든 API 코드가 들어 있지만, ALB가 Ingress의 URL 경로 규칙에 따라 서로 다른 실행 Pool로 요청을 보냅니다. 이를 통해 Pool별 Replica·Service·Auto Scaling을 조정할 수 있습니다. **기능 코드나 DB가 분리되는 MSA 전환은 아닙니다.**
 
@@ -240,9 +243,10 @@ Frontend와 기능별 Backend 앞에는 `ClusterIP` Service를 둡니다.
 | `recommendation-api` | `recommendation` |
 | `social-api` | `social` |
 | `ai-api` | `ai` |
+| `ai-fastapi` | `ai-fastapi` (내부 전용) |
 | `ai-worker` | 없음 |
 
-ClusterIP는 Pod의 변경 가능한 IP 대신 고정된 이름과 주소를 제공합니다. `ai-worker`는 외부 요청을 받지 않고 Stream을 소비하므로 일반 Service를 두지 않습니다.
+ClusterIP는 Pod의 변경 가능한 IP 대신 고정된 이름과 주소를 제공합니다. `ai-worker`는 외부 요청을 받지 않고 Stream을 소비하므로 일반 Service를 두지 않습니다. `ai-fastapi`는 Worker가 호출할 내부 `ClusterIP` Service만 두고 외부 Ingress에는 연결하지 않습니다.
 
 ### 5.5 Node Group
 
@@ -251,7 +255,7 @@ Node Group은 팀이 아니라 EC2 사양·중요도·구매 방식이 다를 �
 | Node Group | 배치 대상 | 분리 이유 |
 | --- | --- | --- |
 | `system-ng` | 플랫폼 Controller·수집기 | 애플리케이션 부하에서 플랫폼 기능 보호 |
-| `application-ng` | Frontend·Backend·AI Worker | 범용 On-Demand 자원을 공유해 파편화 방지 |
+| `application-ng` | Frontend·Backend·AI Worker·AI FastAPI | 범용 On-Demand 자원을 공유해 파편화 방지 |
 
 ---
 
@@ -315,9 +319,11 @@ Terraform 출력의 인증서·WAF ARN은 환경별 GitOps `platform/ingress` Va
 
 ### 6.5 HTTPS·WAF·NAT
 
-- HTTPS: 사용자가 ALB에 접속하는 구간을 암호화합니다.
-- WAF: 들어오는 요청을 검사합니다. 처음에는 차단하지 않고 기록만 보며 규칙을 확인합니다.
-- NAT: Next.js가 공개 주소로 Backend를 부를 때 거치는 출구입니다. 이 때문에 WAF가 여러 SSR 요청을 한 IP의 요청으로 셀 수 있습니다.
+- **HTTPS:** 사용자는 암호화된 HTTPS로 ALB에 접속합니다. HTTP 요청은 HTTPS로 전환하고, ALB의 인증서는 서울 리전 ACM에서 발급·갱신합니다. 현재 ALB와 Pod 사이는 VPC 내부 HTTP 통신입니다. 내부 통신까지 암호화해야 한다면 별도 설정이 필요합니다. [ACM 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html)
+- **WAF:** ALB로 들어오는 악성 요청과 과도한 요청을 검사합니다. 처음에는 IP별 요청 제한 규칙을 **기록만 하는 Count 모드**로 적용하고, 정상 요청이 잘못 걸리지 않는지 확인한 뒤 차단하는 Block 모드로 바꿉니다. [WAF 규칙 시험](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing-prep.html)
+- **NAT와 WAF의 관계:** Next.js Pod가 공개 주소로 Backend를 호출할 때 NAT를 거칩니다. 여러 사용자의 SSR 요청이 WAF에는 **NAT의 공인 IP 하나에서 온 요청**으로 보일 수 있습니다. 이 IP를 WAF의 요청 제한에서 제외할지는 실제 요청 기록을 보고 결정합니다. 제외하면 SSR 요청에는 해당 IP별 제한이 적용되지 않습니다. [WAF 집계 기준](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)
+- **NAT 가용성:** Production에는 AZ마다 NAT Gateway를 두어 한 AZ의 NAT에만 의존하지 않도록 합니다. Regional NAT 사용 여부는 지원 범위와 비용을 확인한 뒤 비교합니다. [Regional NAT](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html)
+- **정적 파일:** 화면에 필요한 JavaScript·CSS 파일(`/_next/static/*`)도 Frontend Pod가 보내므로 부하 테스트에 포함합니다.
 
 ### 6.6 SSE·WebSocket
 
@@ -354,7 +360,7 @@ Flannel은 Pod 연결에 집중하며 단독으로는 NetworkPolicy를 집행하
 
 **Need U의 선택 근거는 애플리케이션 Pod끼리 다른 Node에서 직접 호출하기 때문이 아닙니다.**
 
-현재 주요 경로는 `ALB → Pod`, `Pod → RDS·Valkey`, `AI Worker → Valkey·Vertex AI`입니다. Pod에 VPC IP를 부여하는 AWS VPC CNI가 이 AWS 중심 구성에 적합하므로 선택합니다. 다른 Node의 Pod와 통신할 수 있는 기능은 유지하지만, 현재 애플리케이션의 주요 호출 경로로 가정하지 않습니다.
+현재 주요 경로는 `ALB → Pod`, `Pod → RDS·Valkey`, `AI Worker → Valkey·AI FastAPI`, `AI FastAPI → Vertex AI`입니다. Pod에 VPC IP를 부여하는 AWS VPC CNI가 이 AWS 중심 구성에 적합하므로 선택합니다. 다른 Node의 Pod와 통신할 수 있는 기능은 유지하지만, 현재 애플리케이션의 주요 호출 경로로 가정하지 않습니다.
 
 VPC CNI는 Pod가 VPC IP를 사용하므로 3개 AZ의 Subnet IP 여유와 Node당 Pod 수를 산정해야 합니다. ALB의 `ip` Target이 VPC CNI에서만 가능한 기능이라는 의미는 아닙니다. [AWS — EKS 네트워킹](https://docs.aws.amazon.com/eks/latest/best-practices/networking.html)
 
@@ -365,7 +371,8 @@ VPC CNI는 Pod가 VPC IP를 사용하므로 3개 AZ의 Subnet IP 여유와 Node�
 | 브라우저 → WAF가 연결된 ALB → API Pod | 일반 API·SSE·WebSocket | Ingress 경로, ALB 보안 설정, Pod 수신 허용 |
 | Next.js Pod → 공개 도메인 → WAF가 연결된 ALB → API Pod | 인증·SSR 데이터 조회 | Next.js 송신과 ALB에서 Pod로 들어오는 연결 허용 |
 | API Pod → RDS·Valkey | DB·Cache·Lock·Pub/Sub | Pod 송신 정책과 대상 Security Group |
-| AI Worker → Valkey·Vertex AI | Stream 소비·AI 추론 호출 | Worker 구현에 맞는 송신 경로 |
+| AI Worker → Valkey·AI FastAPI | Stream 소비·AI 로직 호출 | Worker의 송신과 FastAPI의 수신 허용 |
+| AI FastAPI → Vertex AI | GPU 모델 추론 호출 | 외부 HTTPS 송신과 GCP 인증 |
 | Pod → CoreDNS | DNS 이름 조회 | DNS 통신 허용 |
 
 V3에서는 Next.js의 `BACKEND_API_BASE_URL`을 공개 도메인으로 설정하므로 Frontend Pod가 Backend Pod를 직접 호출하는 정책을 가정하지 않습니다. 현재 코드에서 Backend Pod 사이의 직접 HTTP 호출은 확인되지 않았습니다. Redis Pub/Sub를 통한 이벤트 공유는 Pod 간 직접 HTTP 호출과 구분합니다.
@@ -391,35 +398,31 @@ VPC CNI의 NetworkPolicy 기능은 별도 활성화가 필요합니다. 새 Pod�
 | `social-api` | 3 | 6 | HPA: CPU 60% | RPS·알림 SSE 연결 수 |
 | `ai-api` | 3 | 6 | HPA: CPU 60% | RPS·AI 대화 SSE 연결 수 |
 | `ai-worker` | 2 | 4 | KEDA: Stream Lag | Pending 수·대기시간 |
+| `ai-fastapi` | 미정 | 미정 | 호출량·응답시간 측정 후 결정 | p95·오류율·Vertex AI 동시 호출 |
 - Frontend와 각 API의 최소 3개는 3 AZ 분산을 위한 초기 가용성 값이며, AZ 장애 후 Peak 처리 용량을 보장하는 수치는 아닙니다.
 - Frontend와 각 API의 최대 6개는 AZ당 1개에서 2개로 확장하는 초기 검증 상한입니다.
 - HPA CPU Target은 60%로 시작합니다.
 - `topologySpreadConstraints`로 AZ 분산을 제어합니다.
 - VPA는 추천값만 수집하고 Helm Values에 수동 반영합니다.
 
-Frontend와 Backend API는 요청 처리량이 CPU 사용량과 함께 증가하므로 HPA를 사용합니다. AI Worker는 Vertex AI 응답을 기다리는 동안 CPU가 낮아도 작업이 쌓일 수 있으므로 CPU가 아니라 Valkey Streams Lag를 기준으로 KEDA가 확장합니다. 최대 Worker 수는 Vertex AI Quota와 전역 동시 요청 제한을 넘지 않아야 합니다.
+Frontend와 Backend API는 요청 처리량이 CPU 사용량과 함께 증가하므로 HPA를 사용합니다. AI FastAPI의 최소·최대 Replica와 확장 기준은 호출량·응답시간 측정 후 정합니다. AI Worker는 Vertex AI 응답을 기다리는 동안 CPU가 낮아도 작업이 쌓일 수 있으므로 CPU가 아니라 Valkey Streams Lag를 기준으로 KEDA가 확장합니다. 최대 Worker 수는 Vertex AI Quota와 전역 동시 요청 제한을 넘지 않아야 합니다.
 
 ---
 
 ## 9. AI 추론 플랫폼
 
-```
-Backend API
-→ Valkey Stream
-→ AI Worker
-→ Vertex AI Endpoint
-→ RDS 결과 저장
-→ Valkey Pub/Sub
-→ Backend SSE
-→ 사용자
+```text
+Backend API → Valkey Stream → AI Worker → AI FastAPI(EKS)
+                                           ↓ HTTPS + GCP WIF
+                                   Vertex AI Endpoint·vLLM
+                                           ↓ 결과 반환
+                                   AI Worker → RDS·Pub/Sub → Backend SSE → 사용자
 ```
 
-- Vertex AI에서 vLLM Custom Container로 모델을 서빙합니다.
-- 모델 Artifact는 GCS, Container Image는 Artifact Registry에 저장합니다.
-- EKS AI Worker는 모델을 실행하지 않고 Vertex AI Endpoint를 호출합니다.
-- 인증은 장기 Key 대신 Workload Identity Federation을 사용합니다.
-- 시작 시간이 약 8분이므로 Scale-to-zero는 사용하지 않습니다.
-- GPU·Region·Replica·Quota·장애 정책은 별도 설계에서 관리합니다.
+- **AI FastAPI는 EKS**에서 대화·추천 로직을 실행하고, GPU 모델만 **GCP Vertex AI**의 vLLM Custom Container에서 서빙합니다.
+- AI Worker는 Stream 작업을 소비하고 FastAPI의 내부 Service를 호출합니다. Worker→FastAPI 요청·응답과 **RDS 결과 저장·이벤트 발행 주체**는 AI·Backend 팀이 구현 전에 확정합니다. 위 결과 경로는 목표 흐름이며 현재 구현 완료를 의미하지 않습니다.
+- 모델 Artifact는 GCS, Container Image는 Artifact Registry에 저장합니다. Vertex AI 호출 인증은 AI FastAPI의 GCP Workload Identity Federation을 사용합니다.
+- 약 8분의 모델 기동시간을 고려해 Production에서는 Scale-to-zero를 사용하지 않습니다. GPU·Region·Replica·Quota·장애 정책은 별도 설계에서 관리합니다.
 
 상세 설계: [AI 추론 플랫폼 및 멀티 클라우드 도입 결정](https://github.com/100-hours-a-week/KTB4-4th-wiki/wiki/AI-%EC%B6%94%EB%A1%A0-%ED%94%8C%EB%9E%AB%ED%8F%BC-%EB%B0%8F-%EB%A9%80%ED%8B%B0-%ED%81%B4%EB%9D%BC%EC%9A%B0%EB%93%9C-%EB%8F%84%EC%9E%85-%EA%B2%B0%EC%A0%95)
 
@@ -436,7 +439,7 @@ Backend API
 | Pub/Sub·Lock·Streams | 지원 | 호환 지원 |
 | ElastiCache | 지원 | 지원, 비용상 이점 |
 
-<img width="940" height="314" alt="image" src="https://github.com/user-attachments/assets/a34decac-ddd7-452a-a26c-156f0d74b99a" />
+<img width="940" height="314" alt="Redis OSS와 Valkey 비용 비교" src="https://github.com/user-attachments/assets/a34decac-ddd7-452a-a26c-156f0d74b99a" />
 
 두 엔진 모두 Need U에 필요한 Pub/Sub·Lock·Streams를 지원합니다. 서울 리전 온디맨드 가격표(2026-10-28 확인 기준)의 `cache.t4g.small` 시간당 단가를 Redis OSS $0.0470, Valkey $0.0376으로 두면, 노드 4개를 월 730시간 운영할 때 각각 $137.24와 $109.79로 Valkey가 20% 낮습니다. 이는 A·B 각각 Primary 1대와 Replica 1대를 둔 비교값이며 실제 청구액에는 데이터 전송 등 다른 항목이 추가될 수 있습니다. 기존 Spring Redis Client와 명령 호환성을 검증하는 조건으로 V3에는 ElastiCache for Valkey를 선택합니다. 이 금액은 비교한 구성의 예상치이며, V3의 두 Cluster와 복제 Node를 포함한 총비용은 별도 산정합니다.
 
@@ -457,9 +460,9 @@ Stream용 Valkey B를 새로 도입해 AI 작업을 전환합니다. 기존 V2 E
 AI 요청
 → RDS PENDING 저장
 → Valkey Stream 등록
-→ Worker 처리
-→ Vertex AI 호출
-→ RDS 결과 저장
+→ Worker가 AI FastAPI 호출
+→ AI FastAPI가 Vertex AI 호출 후 결과 반환
+→ RDS 결과 저장·이벤트 발행(담당 주체 확정 필요)
 → XACK
 ```
 
@@ -544,7 +547,8 @@ gitops/
 │  │  ├─ recommendation-api.yaml
 │  │  ├─ social-api.yaml
 │  │  ├─ ai-api.yaml
-│  │  └─ ai-worker.yaml
+│  │  ├─ ai-worker.yaml
+│  │  └─ ai-fastapi.yaml
 │  └─ production/
 │     ├─ frontend.yaml
 │     ├─ backend-image.yaml
@@ -552,7 +556,8 @@ gitops/
 │     ├─ recommendation-api.yaml
 │     ├─ social-api.yaml
 │     ├─ ai-api.yaml
-│     └─ ai-worker.yaml
+│     ├─ ai-worker.yaml
+│     └─ ai-fastapi.yaml
 └─ platform/
    ├─ argocd/
    ├─ ingress/
@@ -563,6 +568,7 @@ gitops/
 | --- | --- |
 | Frontend·API | Deployment, ClusterIP Service, HPA, Probe 사용 |
 | AI Worker | Service와 HPA 비활성화, KEDA와 Worker Probe 사용 |
+| AI FastAPI | 별도 Image·Deployment, 내부 ClusterIP Service와 Probe 사용; 확장값은 검증 후 결정 |
 | Ingress·NetworkPolicy | Application Chart와 분리해 플랫폼 영역에서 관리 |
 
 AI Worker에 HTTP Service와 HPA가 자동 생성되지 않도록 Template을 조건부로 구성합니다. 공유 ALB의 Ingress 설정은 애플리케이션 배포 때마다 함께 변경되지 않도록 별도 Chart 또는 Argo CD Application으로 관리합니다.
@@ -580,6 +586,7 @@ Argo CD
 │  ├─ social-api
 │  ├─ ai-api
 │  ├─ ai-worker
+│  ├─ ai-fastapi
 │  └─ platform
 └─ Production Cluster
    ├─ frontend
@@ -588,6 +595,7 @@ Argo CD
    ├─ social-api
    ├─ ai-api
    ├─ ai-worker
+   ├─ ai-fastapi
    └─ platform
 ```
 
@@ -615,7 +623,9 @@ V2의 GitHub Actions는 Test·Image Build·ECR Push·환경별 승인을 이미 
 | ECS Service 안정 상태 확인 | Argo CD Sync·Health 확인 |
 | 이전 Task Definition으로 롤백 | 이전 Production SHA로 GitOps 값 복원 |
 
-<img width="1100" height="500" alt="image" src="https://github.com/user-attachments/assets/872661db-94ca-4673-8322-7107ab861a84" />
+<img width="1100" height="500" alt="V2 ECS와 V3 EKS 배포 흐름 비교" src="https://github.com/user-attachments/assets/872661db-94ca-4673-8322-7107ab861a84" />
+
+
 
 ```
 dev Branch Merge
@@ -642,7 +652,7 @@ Staging Cluster는 초기에는 운영하지 않으므로 기본 배포 경로�
 
 FE와 Backend Workflow가 같은 파일을 동시에 수정하지 않도록 Values를 Component별로 분리합니다. 동일 Component의 배포가 겹치지 않도록 GitHub Actions `concurrency`를 적용하고, Push 충돌 시 최신 변경을 다시 받아 재시도합니다.
 
-Backend의 API Pool 네 개와 AI Worker는 하나의 `needu-backend` Spring Image를 공유하도록 설계합니다. Image Digest는 환경별 `backend-image.yaml` 한 곳에서 관리합니다. Image 변경 시 모든 Backend Deployment가 함께 업데이트될 수 있습니다. Replica·Probe·HPA는 Pool별로 설정하지만, 실제 실행 역할까지 분리하려면 Worker 전용 실행 설정과 기존 Scheduler·Subscriber의 중복 실행 방지 검증이 필요합니다.
+Backend의 API Pool 네 개와 AI Worker는 하나의 `needu-backend` Spring Image를 공유하고, AI FastAPI는 별도 Image로 배포합니다. Image Digest는 환경별 `backend-image.yaml` 한 곳에서 관리합니다. Image 변경 시 모든 Backend Deployment가 함께 업데이트될 수 있습니다. Replica·Probe·HPA는 Pool별로 설정하지만, 실제 실행 역할까지 분리하려면 Worker 전용 실행 설정과 기존 Scheduler·Subscriber의 중복 실행 방지 검증이 필요합니다.
 
 Production 승인은 Application Repository의 GitHub Environment에서 한 번만 수행합니다. 승인된 Workflow가 전용 Bot 계정으로 GitOps 저장소를 갱신하며 Bot 이외의 직접 변경은 Branch Protection으로 제한합니다.
 
@@ -744,7 +754,7 @@ Terraform 변경 PR
 모든 비밀값을 즉시 Secrets Manager로 이전하지 않습니다. Git·Helm Values·Terraform 코드에는 Secret 원문을 저장하지 않습니다.
 
 - AWS 권한은 Workload별 ServiceAccount와 EKS Pod Identity로 최소화합니다.
-- Vertex AI 접근은 GCP Workload Identity Federation을 사용합니다.
+- Vertex AI를 호출하는 AI FastAPI Pod는 EKS Kubernetes ServiceAccount의 OIDC 토큰을 GCP Workload Identity Federation에 연결합니다. AWS 접근용 EKS Pod Identity와는 별개입니다.
 - 같은 Spring Image에서 공통 비밀값을 사용하는 한계는 NetworkPolicy와 최소 권한으로 보완합니다.
 
 ---
