@@ -916,5 +916,7 @@ failureThreshold = ceil(Startup 허용시간 ÷ periodSeconds)
 
 ## 최종 구조
 
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/a47aa2f9-524b-41f3-af7c-fbaf669779ba" />
+
 > Need U V3는 Dev·Production EKS를 분리하고 Production을 3 AZ로 구성합니다. 기능별 Backend Deployment는 동일한 Spring Image를 유지하면서 독립적인 ClusterIP Service·Replica·배포·Auto Scaling 정책을 갖습니다. 외부 요청은 Ingress와 ALB로 라우팅하고, Pod 네트워크와 접근 제한은 AWS VPC CNI와 NetworkPolicy로 구성합니다.
 >
