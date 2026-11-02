@@ -93,7 +93,7 @@ Need U는 모니터링 Agent와 네트워크·스토리지 관련 Node 구성요
 
 ### 4.1 가용성 목표
 
-Need U의 가용성 SLI는 대표 사용자 요청의 성공률로 측정하고 월간 SLO는 99.9%로 설정합니다. 이는 30일 기준 약 **43.2분의 오류 예산**을 의미합니다.
+Need U의 가용성 SLI는 대표 사용자 요청의 성공률로 측정하고 월간 SLO는 **99.9%**로 설정합니다. 이는 30일 기준 약 **43.2분의 오류 예산**을 의미합니다.
 
 | 항목 | 기준 |
 | --- | --- |
@@ -257,76 +257,76 @@ Node Group은 팀이 아니라 EC2 사양·중요도·구매 방식이 다를 �
 
 ## 6. 외부 트래픽과 Ingress
 
-### 6.1 요청 구조
+### 6.1 요청 경로
 
+```text
+브라우저 ──────────────────────────┐
+Next.js SSR → NAT → 공개 도메인 ───┤
+                                  ▼
+                              ALB + WAF
+                                  ├─ 화면 → frontend
+                                  ├─ 인증 → auth
+                                  ├─ 상품·추천 → recommendation
+                                  ├─ 친구·알림 → social
+                                  └─ AI 대화 → ai-api
 ```
-브라우저 ──────────────┐
-                      ↓
-Next.js SSR → 공개 도메인 → WAF가 연결된 ALB
-                         ├─ 화면 경로 → frontend
-                         ├─ 인증 경로 → auth
-                         ├─ 상품 경로 → recommendation
-                         ├─ 친구 경로 → social
-                         └─ AI 대화 경로 → ai
-```
 
-브라우저의 API 요청과 Next.js 서버의 SSR 요청은 같은 공개 도메인과 경로별 라우팅 규칙을 사용합니다. Next.js의 `BACKEND_API_BASE_URL`을 공개 도메인으로 설정하면 현재 FE 코드의 단일 Backend 주소를 유지할 수 있습니다.
-
-SSR 요청은 공개 도메인을 통해 ALB로 다시 들어오므로 내부 Service를 직접 호출하는 방식보다 경로가 길어집니다. 초기에는 브라우저와 SSR의 라우팅 규칙을 하나로 유지하고, SSR 호출량과 지연을 확인해 내부 진입점이 필요한지 판단합니다. 내부 ALB는 현재 구성에 포함하지 않습니다.
+브라우저와 SSR은 같은 공개 도메인과 경로 규칙을 사용합니다. Next.js의 `BACKEND_API_BASE_URL`에 공개 도메인을 설정하면 단일 Backend 주소를 유지할 수 있습니다. 다만 SSR은 NAT를 거쳐 ALB로 돌아오므로 지연·전송 비용과 NAT 가용성을 관측합니다. 내부 ALB는 두지 않습니다.
 
 ### 6.2 기능별 경로
 
-| Service | 담당 경로 예시 |
+| Service | 담당 경로 |
 | --- | --- |
-| `auth` | `/api/v1/auth/...`, 기본 `/api/v1/users/...`, `/api/v1/guidance` |
-| `recommendation` | `/api/v1/products/...`, 개인·선물 추천, 구매 확인 |
-| `social` | `/api/v1/friends/...`, 알림, 푸시 구독 |
-| `ai` | `/api/v1/ai/conversations/...` |
 | `frontend` | API 이외의 화면 경로 |
+| `auth` | `/api/v1/auth/...`, 기본 `/api/v1/users/...`, `/api/v1/guidance` |
+| `recommendation` | 상품·추천·구매 확인 경로 |
+| `social` | 친구·알림·푸시 구독 경로 |
+| `ai` | `/api/v1/ai/conversations/...` |
 
-`/api/v1/users/me/...`에는 여러 기능의 API가 있으므로 구체적인 경로를 우선 매칭하고, 나머지 `/api/v1/users/...`를 `auth`로 보냅니다. `/api/v1/users/{userId}/gift-recommendations`는 중간에 가변 ID가 있어 단순 경로 접두어로 추천 Pool에 분리하기 어려우므로 초기에는 `auth`로 보냅니다. Backend Pool은 동일한 Spring 이미지를 실행하므로 해당 요청을 처리할 수 있습니다. 배포 전 실제 Controller 경로와 Ingress 규칙의 누락·충돌을 확인합니다. [Kubernetes Ingress 경로 매칭](https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types)
+`/api/v1/users/me/...`에 기능이 섞여 있어 구체적인 경로를 먼저 매칭합니다. 가변 ID가 들어간 `/api/v1/users/{userId}/gift-recommendations`는 초기에는 `auth`로 보냅니다. Backend Pool은 동일한 Spring Image를 실행하므로 처리할 수 있습니다. 배포 전 Controller 경로와 Ingress 규칙을 대조합니다. `ai-worker`는 Stream 소비자이므로 외부 경로가 없습니다. [Kubernetes Ingress 경로 매칭](https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types)
 
-`ai-api`는 사용자 HTTP 요청을 받고, `ai-worker`는 Redis Streams 작업을 소비합니다. 따라서 `ai-worker`에는 외부 경로를 두지 않습니다.
-
-### 6.3 외부 진입 방식 비교
+### 6.3 외부 진입 방식
 
 | 방식 | 장점 | Need U 판단 |
 | --- | --- | --- |
-| **ALB** | HTTP 경로별 분기와 WebSocket 지원 | 선택 |
-| NLB | TCP·UDP와 고정 IP에 적합 | HTTP 경로별 분기 요구에 맞지 않음 |
-| API Gateway | API Key·사용량 관리에 유리 | 현재 요구에 비해 관리 계층과 비용이 추가됨 |
-| ALB + NGINX | 세밀한 프록시 제어 가능 | 현재 경로 분기는 ALB로 처리할 수 있어 추가하지 않음 |
+| **ALB** | HTTP 경로 분기·WebSocket 지원 | 선택 |
+| NLB | TCP·UDP·고정 IP | HTTP 경로 분기에 부적합 |
+| API Gateway | API Key·사용량 관리 | 현재 요구 대비 비용·관리 계층 증가 |
+| ALB + NGINX | 세밀한 Proxy 제어 | 현재 경로는 ALB로 처리 가능 |
 
-### 6.4 Ingress와 Gateway API 비교
+### 6.4 Ingress 선택과 ALB 관리
 
-| 항목 | Ingress + IngressGroup | Gateway API |
+| 방식 | 경로·권한 관리 | 판단 |
 | --- | --- | --- |
-| ALB 공유 | Namespace별 Ingress를 하나의 ALB로 묶음 | 공통 Gateway에 Namespace별 HTTPRoute 연결 |
-| 책임 분리 | RBAC와 변경 검토 규칙으로 관리 | Gateway와 HTTPRoute의 관리 주체를 구분 |
-| 경로 관리 | 현재의 단순한 화면·API 경로에 적합 | 팀별 Route 독립 배포에 유리 |
-| 운영 부담 | 공유 설정의 충돌에 주의 필요 | 리소스와 Controller 검증 항목 증가 |
+| **Ingress + IngressGroup** | Namespace별 Ingress를 공유 ALB에 묶고 플랫폼 팀이 변경 검토 | 현재 경로와 운영 방식에 적합 |
+| Gateway API | Gateway와 HTTPRoute의 소유권을 분리 | 현재는 추가 리소스·검증 부담이 큼 |
 
-Need U의 현재 경로는 Frontend의 화면 경로 `/`와 Backend의 `/api/v1/...`로 구분됩니다. **플랫폼 팀이 공통 ALB 설정과 Ingress 변경을 관리하는 운영 방식**에서는 Ingress로 필요한 라우팅을 구현할 수 있습니다. 따라서 Gateway API의 추가 구성을 도입하지 않습니다.
+`frontend`와 `backend` Namespace에 각각 Ingress를 두고 IngressGroup으로 **ALB 하나를 공유**합니다. 플랫폼 팀은 공통 설정·변경 권한·경로 충돌을 관리합니다. Backend의 구체적인 `/api/v1/...` 규칙이 Frontend의 `/`보다 우선하도록 검증합니다. [IngressGroup](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#ingressgroup)
 
-`frontend`, `backend` Namespace에 각각 Ingress를 두고 **IngressGroup으로 ALB 하나를 공유**합니다. 플랫폼 팀은 IngressGroup·인증서·공통 ALB 설정과 경로 충돌 검토를 담당합니다. FE·BE 팀은 자신의 경로 변경을 제안합니다. 같은 IngressGroup의 설정은 공유 ALB 전체에 영향을 줄 수 있으므로 Ingress 변경 권한은 제한합니다. Backend의 구체적인 API 규칙이 Frontend의 `/` 규칙보다 먼저 적용되도록 IngressGroup의 Rule 우선순위를 설정하고 검증합니다. [AWS Load Balancer Controller — IngressGroup](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#ingressgroup)
+공통 설정은 `IngressClassParams`에 둡니다. 애플리케이션 Ingress에는 경로 규칙만 둡니다.
 
-### 6.5 ALB Target Type
+| 설정 주체 | 관리 항목 |
+| --- | --- |
+| Terraform | ACM 인증서·WAF Web ACL과 규칙 생성 |
+| 플랫폼 팀의 `IngressClassParams` | IngressGroup, 인증서 ARN, HTTPS 전환, WAF ARN, 공개 ALB, `ip` Target, 유휴 시간, 허용 Namespace |
+| 애플리케이션 Ingress | 담당 URL 경로와 `ClusterIP` Service |
 
-```
-instance: ALB → NodePort → Pod
-ip:       ALB → Pod IP
-```
+Terraform 출력의 인증서·WAF ARN은 환경별 GitOps `platform/ingress` Values에 기록해 Helm 설정으로 전달합니다. ACM 관리형 갱신에서는 인증서 ARN이 유지되므로 재발급·교체 시에만 Values를 바꿉니다. [ACM 관리형 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html) `ip` Target은 ALB가 NodePort 대신 Pod IP로 보내고 Pod 상태를 직접 확인하도록 합니다. 사용 중인 Controller 버전에서 `IngressClassParams` 필드 지원을 확인합니다. [IngressClassParams](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/ingress_class/) · [ALB Target Type](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#traffic-routing)
 
-**`ip` Target Type**을 선택합니다. NodePort 경유를 줄이고 ALB가 Pod 단위로 Target 상태를 확인할 수 있기 때문입니다. 각 Ingress는 기능별 `ClusterIP` Service를 대상으로 지정하고, AWS Load Balancer Controller가 해당 Pod IP를 ALB Target에 등록합니다. [AWS Load Balancer Controller — Target Type](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#traffic-routing)
+### 6.5 HTTPS·WAF·NAT
 
-### 6.6 WAF
+- **HTTPS:** 서울 리전 ACM 공인 인증서로 ALB의 443에서 TLS를 종료하고 80은 443으로 전환합니다. DNS 검증 레코드와 갱신 상태를 관리합니다. 현재 ALB→Pod는 HTTP이므로 VPC 내부 구간은 암호화되지 않습니다. [ACM 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html)
+- **WAF:** 공개 ALB에 Managed Rule과 IP별 Rate-based Rule을 적용합니다. SSR 요청은 NAT 공인 IP로 집계될 수 있어 여러 사용자가 한 IP로 묶입니다. Rate-based Rule은 먼저 Count로 집계를 확인한 뒤 Block으로 전환합니다. 전환 후 24~72시간 차단 지표를 관찰하고 정상 SSR이 차단되면 Count로 되돌립니다. NAT IP 제외는 이 결과로 결정하며, 제외하면 해당 규칙의 SSR 보호도 사라집니다. [WAF 규칙 시험](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing-prep.html) Backend의 Rate Limit은 정책 대상 경로의 인증된 사용자에게만 적용됩니다. [WAF 집계 기준](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)
+- **NAT:** Production은 AZ별 NAT Gateway와 고정 공인 IP로 시작합니다. Regional NAT는 서울 리전 지원·비용을 확인해 비교합니다. 수동 모드에서는 IP와 AZ 확장을 직접 관리해야 합니다. [Regional NAT](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html)
+- **정적 자산:** `/_next/static/*`도 Frontend Pod가 제공하므로 부하 테스트에서 요청량을 반영합니다.
 
-WAF의 Regional Web ACL을 공개 ALB에 연결하고 Managed Rule과 Rate-based Rule을 적용합니다. [AWS WAF — 보호할 수 있는 리소스](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html)
+### 6.6 SSE·WebSocket
+
+ALB의 기본 유휴 시간은 60초입니다. 현재 Backend SSE Heartbeat 기본값은 25초입니다. WebSocket Heartbeat는 구현 후 확인하고 필요하면 ALB 유휴 시간을 조정합니다. Health Check는 일반 HTTP 경로를 사용합니다. [ALB 유휴 시간](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)
 
 ### 결정
 
-> WAF를 연결한 공개 ALB 하나를 진입점으로 사용합니다. `frontend`와 `backend` Namespace의 Ingress는 IngressGroup으로 ALB를 공유하며, 플랫폼 팀이 공통 설정과 경로 변경을 관리합니다. ALB는 `ip` Target으로 Pod에 전달하고, 브라우저와 SSR 요청은 같은 공개 도메인과 라우팅 규칙을 사용합니다.
-> 
+> 공개 ALB 하나와 WAF를 진입점으로 사용합니다. Namespace별 Ingress는 IngressGroup으로 공유하고, 공통 설정은 플랫폼 팀이 관리합니다. 브라우저와 SSR은 같은 경로 규칙을 사용하며 SSR의 NAT 경로와 WAF 집계를 운영 지표로 확인합니다.
 
 ---
 
@@ -340,7 +340,7 @@ WAF의 Regional Web ACL을 공개 ALB에 연결하고 Managed Rule과 Rate-based
 | **ALB·Ingress** | URL 경로에 따라 요청을 받을 Pod 집합 선택 |
 | **NetworkPolicy** | Pod의 수신·송신 연결을 IP·Port 기준으로 제한 |
 
-Ingress는 `/api/v1/products/...` 같은 **HTTP 경로**를 구분합니다. NetworkPolicy는 URL을 구분하지 않으며, 선택한 Pod가 연결을 주고받을 수 있는지만 제어합니다. Kubernetes NetworkPolicy
+Ingress는 `/api/v1/products/...` 같은 **HTTP 경로**를 구분합니다. NetworkPolicy는 URL을 구분하지 않으며, 선택한 Pod가 연결을 주고받을 수 있는지만 제어합니다. [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 ### 7.2 CNI 비교와 선택
 
@@ -371,7 +371,7 @@ VPC CNI는 Pod가 VPC IP를 사용하므로 3개 AZ의 Subnet IP 여유와 Node�
 
 V3에서는 Next.js의 `BACKEND_API_BASE_URL`을 공개 도메인으로 설정하므로 Frontend Pod가 Backend Pod를 직접 호출하는 정책을 가정하지 않습니다. 현재 코드에서 Backend Pod 사이의 직접 HTTP 호출은 확인되지 않았습니다. Redis Pub/Sub를 통한 이벤트 공유는 Pod 간 직접 HTTP 호출과 구분합니다.
 
-NetworkPolicy는 Label로 적용할 Pod를 선택합니다. 기본 Deny를 적용할 때는 위 표의 통신과 Health Check를 함께 허용해야 합니다. 특히 ALB `ip` Target의 요청·Health Check가 차단되지 않는지 Dev에서 확인합니다. Kubernetes NetworkPolicy
+NetworkPolicy는 Label로 적용할 Pod를 선택합니다. 기본 Deny를 적용할 때는 위 표의 통신과 Health Check를 함께 허용해야 합니다. 특히 ALB `ip` Target의 요청·Health Check가 차단되지 않는지 Dev에서 확인합니다. [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 VPC CNI의 NetworkPolicy 기능은 별도 활성화가 필요합니다. 새 Pod에 정책이 적용되기 전 잠시 통신이 허용되는 동작을 피하려면 `strict` 모드를 검토합니다. 이 경우 DNS 등 필수 허용 정책을 먼저 준비해야 합니다. [AWS — EKS NetworkPolicy 적용 모드](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html)
 
@@ -439,7 +439,7 @@ Backend API
 
 <img width="940" height="314" alt="image" src="https://github.com/user-attachments/assets/a34decac-ddd7-452a-a26c-156f0d74b99a" />
 
-두 엔진 모두 Need U에 필요한 Pub/Sub·Lock·Streams를 지원합니다. 동일 구성의 서울 리전 예상 비용은 Redis OSS 월 $137.24, Valkey 월 $109.79로 Valkey가 약 20% 낮습니다. 기존 Spring Redis Client와 명령 호환성을 검증하는 조건으로 V3에는 ElastiCache for Valkey를 선택합니다. 이 금액은 비교한 구성의 예상치이며, V3의 두 Cluster와 복제 Node를 포함한 총비용은 별도 산정합니다.
+두 엔진 모두 Need U에 필요한 Pub/Sub·Lock·Streams를 지원합니다. 서울 리전 온디맨드 가격표(2026-10-28 확인 기준)의 `cache.t4g.small` 시간당 단가를 Redis OSS $0.0470, Valkey $0.0376으로 두면, 노드 4개를 월 730시간 운영할 때 각각 $137.24와 $109.79로 Valkey가 20% 낮습니다. 이는 A·B 각각 Primary 1대와 Replica 1대를 둔 비교값이며 실제 청구액에는 데이터 전송 등 다른 항목이 추가될 수 있습니다. 기존 Spring Redis Client와 명령 호환성을 검증하는 조건으로 V3에는 ElastiCache for Valkey를 선택합니다. 이 금액은 비교한 구성의 예상치이며, V3의 두 Cluster와 복제 Node를 포함한 총비용은 별도 산정합니다.
 
 ### 10.2 Cluster 분리
 
@@ -452,7 +452,7 @@ Backend API
 
 ### 10.3 전환과 복구
 
-Stream용 Valkey B를 새로 도입해 AI 작업을 전환합니다. 기존 V2 ElastiCache Redis OSS는 백업·호환성·재연결 동작을 확인한 뒤 Valkey 엔진으로 업그레이드하여 A로 사용합니다. 현재 V2는 단일 Node이므로 엔진 전환 중 요청 중단 가능성을 고려해 작업 시간을 정합니다. 기존 저장소를 A로 전환하므로 별도의 ‘기존 Redis 제거’ 단계는 없습니다. ElastiCache Redis OSS → Valkey 전환 · Node 기반 업그레이드 주의사항
+Stream용 Valkey B를 새로 도입해 AI 작업을 전환합니다. 기존 V2 ElastiCache Redis OSS는 백업·호환성·재연결 동작을 확인한 뒤 Valkey 엔진으로 업그레이드하여 A로 사용합니다. 현재 V2는 단일 Node이므로 엔진 전환 중 요청 중단 가능성을 고려해 작업 시간을 정합니다. 기존 저장소를 A로 전환하므로 별도의 ‘기존 Redis 제거’ 단계는 없습니다. [ElastiCache Redis OSS → Valkey 전환 및 업그레이드 주의사항](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/VersionManagement.HowTo.html)
 
 ```
 AI 요청
@@ -901,7 +901,7 @@ failureThreshold = ceil(Startup 허용시간 ÷ periodSeconds)
 - 자발적 Node Drain에 대비해 `maxUnavailable: 1` PDB를 적용합니다.
 - PDB는 Node·AZ 장애 같은 비자발적 장애를 막지 못합니다.
 - AI Worker는 PDB보다 Pending 회수·멱등성·Graceful Shutdown을 우선합니다.
-- 종료 순서는 12장의 `preStop`, 종료 유예시간과 ALB Target 해제 정책을 따릅니다.
+- 종료 시 ALB Target에 새 요청이 들어오지 않도록 `preStop` 대기와 종료 유예시간을 조정하고, 처리 중인 요청을 마칠 시간을 확보합니다. Target 해제 지연의 기본값은 300초지만 `preStop`을 반드시 그보다 길게 둘 필요는 없습니다. SSE·WebSocket 재연결을 포함해 Dev 롤아웃의 5xx·연결 종료를 확인한 뒤 값을 정합니다. [ALB Target 해제 지연](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html)
 
 참고: [Kubernetes — Liveness, Readiness and Startup Probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)
 
