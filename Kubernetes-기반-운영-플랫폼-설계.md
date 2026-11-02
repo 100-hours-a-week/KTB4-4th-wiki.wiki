@@ -319,11 +319,9 @@ Terraform 출력의 인증서·WAF ARN은 환경별 GitOps `platform/ingress` Va
 
 ### 6.5 HTTPS·WAF·NAT
 
-- **HTTPS:** 사용자는 암호화된 HTTPS로 ALB에 접속합니다. HTTP 요청은 HTTPS로 전환하고, ALB의 인증서는 서울 리전 ACM에서 발급·갱신합니다. 현재 ALB와 Pod 사이는 VPC 내부 HTTP 통신입니다. 내부 통신까지 암호화해야 한다면 별도 설정이 필요합니다. [ACM 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html)
-- **WAF:** ALB로 들어오는 악성 요청과 과도한 요청을 검사합니다. 처음에는 IP별 요청 제한 규칙을 **기록만 하는 Count 모드**로 적용하고, 정상 요청이 잘못 걸리지 않는지 확인한 뒤 차단하는 Block 모드로 바꿉니다. [WAF 규칙 시험](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing-prep.html)
-- **NAT와 WAF의 관계:** Next.js Pod가 공개 주소로 Backend를 호출할 때 NAT를 거칩니다. 여러 사용자의 SSR 요청이 WAF에는 **NAT의 공인 IP 하나에서 온 요청**으로 보일 수 있습니다. 이 IP를 WAF의 요청 제한에서 제외할지는 실제 요청 기록을 보고 결정합니다. 제외하면 SSR 요청에는 해당 IP별 제한이 적용되지 않습니다. [WAF 집계 기준](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)
-- **NAT 가용성:** Production에는 AZ마다 NAT Gateway를 두어 한 AZ의 NAT에만 의존하지 않도록 합니다. Regional NAT 사용 여부는 지원 범위와 비용을 확인한 뒤 비교합니다. [Regional NAT](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html)
-- **정적 파일:** 화면에 필요한 JavaScript·CSS 파일(`/_next/static/*`)도 Frontend Pod가 보내므로 부하 테스트에 포함합니다.
+- **HTTPS:** 사용자가 ALB에 접속하는 구간을 암호화합니다. 현재 ALB와 Pod 사이는 VPC 내부에서 HTTP로 통신합니다. [ACM 인증서 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html)
+- **WAF:** 들어오는 요청을 검사합니다. 요청 제한 규칙은 처음에 차단하지 않고 기록만 보며 확인한 뒤 적용합니다. [AWS WAF 규칙 시험](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing-prep.html)
+- **NAT:** Next.js가 공개 주소로 Backend를 부를 때 거치는 출구입니다. 이 때문에 WAF가 여러 SSR 요청을 한 IP의 요청으로 셀 수 있습니다. Production에는 AZ별 NAT를 둡니다. [WAF IP 집계](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)
 
 ### 6.6 SSE·WebSocket
 
