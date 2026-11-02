@@ -205,7 +205,7 @@ System Node 2개는 서로 다른 AZ에 배치하고, Application Node는 초기
 
 Backend API Deployment는 동일한 Spring Image를 사용합니다. 각 Pod에는 현재 모든 API 코드가 들어 있지만, ALB가 Ingress의 URL 경로 규칙에 따라 서로 다른 실행 Pool로 요청을 보냅니다. 이를 통해 Pool별 Replica·Service·Auto Scaling을 조정할 수 있습니다. **기능 코드나 DB가 분리되는 MSA 전환은 아닙니다.**
 
-현재 Spring 애플리케이션에는 `@Scheduled` 작업과 Redis Pub/Sub 구독도 포함됩니다. 동일 Image를 여러 Deployment에서 그대로 실행하면 이 작업들도 각 Pod에서 실행될 수 있습니다. API Pool 분리 전에 중복 실행 여부를 확인하고, AI Worker는 Stream 소비 전용 실행 역할이 마련된 뒤 별도 Deployment로 배포합니다.
+현재 Spring 애플리케이션의 `@Scheduled` 작업과 Redis Pub/Sub 구독은 같은 Image를 사용하는 각 Pod에서도 시작될 수 있습니다. API Pool은 계획대로 분리하고, 스케줄러의 중복 실행 방지와 SSE 이벤트 전달이 의도대로 동작하는지는 **Dev 배포에서 검증**합니다. `ai-worker`는 V3 Stream 소비 기능과 AI FastAPI 호출 방식이 구현되면 별도 Deployment로 배포합니다.
 
 ### 5.3 Kubernetes Service 타입 비교
 
@@ -315,10 +315,9 @@ Terraform 출력의 인증서·WAF ARN은 환경별 GitOps `platform/ingress` Va
 
 ### 6.5 HTTPS·WAF·NAT
 
-- **HTTPS:** 서울 리전 ACM 공인 인증서로 ALB의 443에서 TLS를 종료하고 80은 443으로 전환합니다. DNS 검증 레코드와 갱신 상태를 관리합니다. 현재 ALB→Pod는 HTTP이므로 VPC 내부 구간은 암호화되지 않습니다. [ACM 갱신](https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html)
-- **WAF:** 공개 ALB에 Managed Rule과 IP별 Rate-based Rule을 적용합니다. SSR 요청은 NAT 공인 IP로 집계될 수 있어 여러 사용자가 한 IP로 묶입니다. Rate-based Rule은 먼저 Count로 집계를 확인한 뒤 Block으로 전환합니다. 전환 후 24~72시간 차단 지표를 관찰하고 정상 SSR이 차단되면 Count로 되돌립니다. NAT IP 제외는 이 결과로 결정하며, 제외하면 해당 규칙의 SSR 보호도 사라집니다. [WAF 규칙 시험](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing-prep.html) Backend의 Rate Limit은 정책 대상 경로의 인증된 사용자에게만 적용됩니다. [WAF 집계 기준](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html)
-- **NAT:** Production은 AZ별 NAT Gateway와 고정 공인 IP로 시작합니다. Regional NAT는 서울 리전 지원·비용을 확인해 비교합니다. 수동 모드에서는 IP와 AZ 확장을 직접 관리해야 합니다. [Regional NAT](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html)
-- **정적 자산:** `/_next/static/*`도 Frontend Pod가 제공하므로 부하 테스트에서 요청량을 반영합니다.
+- HTTPS: 사용자가 ALB에 접속하는 구간을 암호화합니다.
+- WAF: 들어오는 요청을 검사합니다. 처음에는 차단하지 않고 기록만 보며 규칙을 확인합니다.
+- NAT: Next.js가 공개 주소로 Backend를 부를 때 거치는 출구입니다. 이 때문에 WAF가 여러 SSR 요청을 한 IP의 요청으로 셀 수 있습니다.
 
 ### 6.6 SSE·WebSocket
 
