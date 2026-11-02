@@ -15,15 +15,16 @@ V3는 여러 팀이 같은 인프라를 공유하면서도 배포와 자원 정�
 ### 결정
 
 > V3에서는 트래픽 증가 자체가 아니라 여러 팀의 자원·권한·배포 정책을 공통 플랫폼으로 표준화하기 위해 Kubernetes를 도입합니다.
+> 
 
-참고: [Amazon ECS — SQS 기반 Auto Scaling](https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-target-tracking-sqs-queue.html) · [Amazon ECS Task IAM Role](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html) · [Kubernetes Multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+참고: [Amazon ECS — SQS 기반 Auto Scaling](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/scale-service-based-on-sqs-queue.html) · [Amazon ECS Task IAM Role](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html) · [Kubernetes Multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
 
 ---
 
 ## 2. V3 서비스 규모
 
 | 항목 | V2 | V3 |
-| --- | ---: | ---: |
+| --- | --- | --- |
 | MAU | 약 291,900 | 약 29,000,000 |
 | DAU | 약 72,975 | 약 7,250,000 |
 | Peak Hour 사용자 | 약 14,595 | 약 1,450,000 |
@@ -46,7 +47,7 @@ V3는 국내 대표 선물 서비스 규모를 가정합니다. DAU/MAU 25%, Pea
 | 운영 자유도 | 높음 | 일부 제한 |
 | 운영 부담 | 높음 | 상대적으로 낮음 |
 
-Need U의 주요 인프라는 ALB, RDS, ElastiCache for Valkey, ECR, CloudFront·WAF와 IAM 등 AWS에 구성됩니다. Kubernetes도 AWS IAM·VPC·Load Balancer·Storage와 연동되는 EKS를 사용하면 별도의 연동 계층을 직접 구축하는 범위를 줄일 수 있습니다.
+Need U의 주요 인프라는 ALB, RDS, ElastiCache for Valkey, ECR, WAF와 IAM 등 AWS에 구성됩니다. Kubernetes도 AWS IAM·VPC·Load Balancer·Storage와 연동되는 EKS를 사용하면 별도의 연동 계층을 직접 구축하는 범위를 줄일 수 있습니다.
 
 V3 플랫폼 팀은 Control Plane 자체보다 Workload의 배포·확장·관측과 장애 대응에 집중합니다. kubeadm은 API Server·etcd 고가용성, 인증서, Backup·복구, Version Upgrade를 직접 관리해야 하지만, EKS는 Control Plane과 etcd 운영을 AWS가 담당합니다.
 
@@ -61,8 +62,9 @@ EKS의 주요 이점은 다음과 같습니다.
 EKS는 Cluster 비용이 발생하고 지원 Version과 Control Plane 설정에 제약이 있으며 AWS 의존성이 커집니다. Need U에는 Scheduler·API Server·etcd를 직접 변경할 요구가 없고 주요 데이터·네트워크도 AWS에 있으므로, 제약보다 Control Plane 운영 부담을 줄이는 이점이 크다고 판단했습니다.
 
 > Need U는 AWS 서비스 통합성을 유지하고 플랫폼 팀이 애플리케이션 운영에 집중하기 위해 Amazon EKS를 선택합니다.
+> 
 
-참고: [Amazon EKS](https://aws.amazon.com/eks/) · [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+참고: [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html) · [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
 
 ### 3.2 Pod 실행 환경
 
@@ -84,13 +86,14 @@ Need U는 모니터링 Agent와 네트워크·스토리지 관련 Node 구성요
 
 기본 용량은 Managed Node Group으로 사전에 확보합니다. 추가 Node 공급은 Cluster Autoscaler와 Karpenter 중 하나를 사용하며, 같은 Node Group을 두 도구가 동시에 제어하지 않습니다.
 
+
 ---
 
 ## 4. Cluster와 AZ 구성
 
 ### 4.1 가용성 목표
 
-Need U의 가용성 SLI는 대표 사용자 요청의 성공률로 측정하고 월간 SLO는 **99.9%**로 설정합니다. 이는 30일 기준 약 **43.2분의 오류 예산**을 의미합니다.
+Need U의 가용성 SLI는 대표 사용자 요청의 성공률로 측정하고 월간 SLO는 99.9%로 설정합니다. 이는 30일 기준 약 **43.2분의 오류 예산**을 의미합니다.
 
 | 항목 | 기준 |
 | --- | --- |
@@ -119,7 +122,7 @@ Need U의 가용성 SLI는 대표 사용자 요청의 성공률로 측정하고 
 | Production 보호 | Dev 자원 고갈·정책 오류가 영향을 줄 수 있음 | Dev 변경이 Production에 직접 전파되지 않음 |
 | 환경 일관성 | 같은 Cluster라 동일함 | GitOps·Terraform으로 별도 관리 필요 |
 
-Namespace는 애플리케이션 권한과 자원을 논리적으로 구분하지만 Cluster 전체 장애 범위를 분리하지는 않습니다. V3의 VPC CNI, NetworkPolicy, GatewayClass, KEDA와 Controller는 Cluster 수준에 영향을 줄 수 있습니다. Dev에서 이를 잘못 변경하면 같은 Cluster의 Production Workload까지 영향을 받을 수 있습니다.
+Namespace는 애플리케이션 권한과 자원을 논리적으로 구분하지만 Cluster 전체 장애 범위를 분리하지는 않습니다. V3의 VPC CNI, NetworkPolicy, IngressClass, KEDA와 Controller는 Cluster 수준에 영향을 줄 수 있습니다. Dev에서 이를 잘못 변경하면 같은 Cluster의 Production Workload까지 영향을 받을 수 있습니다.
 
 별도 Cluster는 비용과 Upgrade·Add-on 관리가 늘고 Dev와 Production 사이에 설정 차이가 생길 수 있습니다. 그러나 여러 팀이 Kubernetes 구성을 변경하므로 Production의 장애 범위를 분리하는 장점이 더 크다고 판단했습니다. Terraform Module, Helm Chart와 Argo CD로 환경 차이를 줄입니다.
 
@@ -128,13 +131,14 @@ Namespace는 애플리케이션 권한과 자원을 논리적으로 구분하지
 Dev는 Production 수준의 SLO와 Peak 처리 용량을 보장하는 환경이 아니라 기능·배포·네트워크 정책을 확인하는 환경입니다. Multi-AZ 동작은 확인하면서 Node·NAT Gateway 등 상시 비용을 줄이기 위해 **2 AZ**로 구성합니다. Production의 3 AZ 장애 용량 시험은 Dev의 목적에 포함하지 않습니다.
 
 > Dev는 2 AZ, Production은 3 AZ의 별도 EKS Cluster로 구성하고 Staging은 필요할 때 구축합니다.
+> 
 
 ### 4.3 Production 3 AZ 선택
 
 목표는 단일 AZ 장애 직후 Auto Scaling으로 새 Node가 만들어질 때까지 기다리지 않고, 장애 전에 확보한 용량으로 Peak 트래픽을 처리하는 것입니다. 이는 AWS의 Static Stability 원칙과 관련됩니다.
 
 | AZ 수 | AZ 1개 장애 후 | AZ별 필요 용량 | 전체 사전 용량 |
-| ---: | --- | ---: | ---: |
+| --- | --- | --- | --- |
 | 2 | 1개 AZ로 처리 | Peak 100% | Peak 200% |
 | **3** | **2개 AZ로 분산** | **Peak 50%** | **Peak 150%** |
 | 4 | 3개 AZ로 분산 | Peak 33.3% | Peak 133.3% |
@@ -149,23 +153,24 @@ Dev는 Production 수준의 SLO와 Peak 처리 용량을 보장하는 환경이 
 
 - 최소 Node와 NAT Gateway 등 AZ별 비용이 증가할 수 있습니다.
 - Pod 수가 적으면 AZ별로 나뉘어 자원 활용률이 낮아질 수 있습니다.
-- `topologySpreadConstraints`, Node Group과 Network 구성이 복잡해집니다.
+- Node Group과 Network 구성 등이 복잡해집니다.
 - RDS·Valkey·EBS 등 AZ 특성을 가진 자원과 데이터 전송 비용을 함께 고려해야 합니다.
 
 3 AZ가 99.9% SLO를 자동으로 보장하지는 않습니다. Need U는 Peak 트래픽이 크고, AZ 장애 시 Auto Scaling 완료를 기다리는 동안 오류 예산을 소진할 수 있습니다. 2 AZ에서 Peak의 200%를 준비하는 비용과 장애 후 한 AZ에 집중되는 위험, 4 AZ의 추가 운영 복잡성을 비교해 **3 AZ와 150% 사전 용량**을 선택합니다.
 
-> Production은 3 AZ로 구성하고 각 AZ에 Peak의 50%를 처리할 기본 용량을 확보합니다. AZ 하나가 중단되면 남은 두 AZ가 Peak의 100%를 처리합니다.
+> Production은 3 AZ로 구성하고 각 AZ에 Peak의 50%를 처리할 용량 확보를 목표로 합니다. 초기 Node·Pod 수가 이 용량을 보장하지는 않으며, 실제 처리량을 측정해 필요한 수량을 확정합니다.
+> 
 
 참고: [AWS Builders' Library — Static Stability](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/) · [AWS Prescriptive Guidance — EKS Multi-AZ](https://docs.aws.amazon.com/prescriptive-guidance/latest/ha-resiliency-amazon-eks-apps/pod-eviction.html)
 
 ### 4.4 초기 Node 배치
 
 | 구분 | 초기 수량 | 역할 |
-| --- | ---: | --- |
+| --- | --- | --- |
 | `system-ng` | 2 | Argo CD, KEDA, Controller, 수집기 |
 | `application-ng` | 3 | Frontend, Backend API, AI Worker |
 
-System Node 2개는 서로 다른 AZ에 배치해 플랫폼 Controller를 이중화하고, Application Node는 3 AZ에 하나씩 배치해 애플리케이션 Pod를 분산합니다. System Node를 분리하는 이유는 애플리케이션의 높은 부하가 배포·확장·관측 기능에 영향을 주지 않도록 하기 위해서입니다.
+System Node 2개는 서로 다른 AZ에 배치하고, Application Node는 초기에는 3 AZ에 하나씩 배치합니다. 이 수량은 배치 예시이며, AZ당 Peak 50% 처리 용량을 검증한 결과가 아닙니다. System Node를 분리하는 이유는 애플리케이션의 높은 부하가 배포·확장·관측 기능에 영향을 주지 않도록 하기 위해서입니다.
 
 ---
 
@@ -175,9 +180,8 @@ System Node 2개는 서로 다른 AZ에 배치해 플랫폼 Controller를 이중
 
 | Namespace | 역할 | 분리 이유 |
 | --- | --- | --- |
-| `frontend` | Next.js, Frontend Route | Repository·배포 주기 분리 |
-| `backend` | Spring API, AI Worker, 내부 Route | 동일 Backend Image와 권한 관리 |
-| `platform` | Gateway·ALB 설정 | 플랫폼 팀만 외부 진입점 관리 |
+| `frontend` | Next.js, 화면 경로용 Ingress | Repository·배포 주기 분리 |
+| `backend` | Spring API, AI Worker, API 경로용 Ingress | 동일 Backend Image와 권한 관리 |
 | `argocd` | GitOps Controller | 배포 권한 분리 |
 | `monitoring` | Metrics·Logs 수집기 | 관측 구성요소 분리 |
 | `keda` | KEDA Controller | Queue Scaling 관리 |
@@ -195,10 +199,13 @@ System Node 2개는 서로 다른 AZ에 배치해 플랫폼 Controller를 이중
 | `frontend` | `frontend` | Next.js | SSR·Frontend 요청 처리 |
 | `backend` | `auth-api` | 동일 Spring Image | 인증 요청 Pool |
 | `backend` | `recommendation-api` | 동일 Spring Image | 추천 요청 Pool |
-| `backend` | `social-api` | 동일 Spring Image | 친구·익명 대화 요청 Pool |
-| `backend` | `ai-worker` | 동일 Spring Image | Stream 소비·Vertex AI 호출 |
+| `backend` | `social-api` | 동일 Spring Image | 친구·알림 요청 Pool |
+| `backend` | `ai-api` | 동일 Spring Image | AI 대화 요청·SSE 연결 Pool |
+| `backend` | `ai-worker` | 동일 Spring Image | V3 Stream 소비·Vertex AI 호출(구현 예정) |
 
-Backend Deployment는 동일한 Spring Image를 사용합니다. 기능별 Deployment 분리는 코드나 DB를 분리하는 MSA 전환이 아니라 **Replica·배포·Service·Auto Scaling을 독립적으로 관리하기 위한 실행 Pool 분리**입니다.
+Backend API Deployment는 동일한 Spring Image를 사용합니다. 각 Pod에는 현재 모든 API 코드가 들어 있지만, ALB가 Ingress의 URL 경로 규칙에 따라 서로 다른 실행 Pool로 요청을 보냅니다. 이를 통해 Pool별 Replica·Service·Auto Scaling을 조정할 수 있습니다. **기능 코드나 DB가 분리되는 MSA 전환은 아닙니다.**
+
+현재 Spring 애플리케이션에는 `@Scheduled` 작업과 Redis Pub/Sub 구독도 포함됩니다. 동일 Image를 여러 Deployment에서 그대로 실행하면 이 작업들도 각 Pod에서 실행될 수 있습니다. API Pool 분리 전에 중복 실행 여부를 확인하고, AI Worker는 Stream 소비 전용 실행 역할이 마련된 뒤 별도 Deployment로 배포합니다.
 
 ### 5.3 Kubernetes Service 타입 비교
 
@@ -211,7 +218,7 @@ Backend Deployment는 동일한 Spring Image를 사용합니다. 기능별 Deplo
 
 Headless Service는 `clusterIP: None`으로 설정해 가상 IP와 기본 Load Balancing 없이 개별 Pod 주소를 DNS로 반환합니다. StatefulSet처럼 각 Pod를 직접 찾아야 할 때 유용하지만, Need U의 API는 정상 Replica 집합으로 접근하므로 사용하지 않습니다.
 
-Need U는 외부 진입점을 CloudFront·WAF와 하나의 ALB로 통합하고 Gateway API가 경로별 Backend를 선택합니다. 따라서 Frontend와 기능별 Backend Service를 각각 외부에 공개할 필요가 없으며 내부에서만 접근 가능한 `ClusterIP`가 적합합니다.
+Need U는 공개 ALB를 외부 진입점으로 사용하고 WAF를 ALB에 연결합니다. ALB는 Ingress 규칙에 따라 경로별 Backend를 선택합니다. 따라서 Frontend와 기능별 Backend Service를 각각 외부에 공개할 필요가 없으며 내부에서만 접근 가능한 `ClusterIP`가 적합합니다.
 
 Service마다 `LoadBalancer`를 사용하면 `auth`, `recommendation`, `social`마다 별도 Load Balancer가 생길 수 있습니다. 하나의 ALB에서 HTTP 경로를 분기해 Load Balancer 수와 비용, 인증서·WAF·보안 설정의 관리 지점을 줄입니다. ALB `ip` Target이 Pod에 직접 전달하므로 `NodePort`를 중간 경로로 사용할 이유도 없습니다.
 
@@ -221,12 +228,9 @@ Service마다 `LoadBalancer`를 사용하면 `auth`, `recommendation`, `social`�
 
 Frontend와 기능별 Backend 앞에는 `ClusterIP` Service를 둡니다.
 
-```text
-Gateway 또는 내부 Workload
-        ↓
-ClusterIP Service
-        ↓
-Label이 일치하는 정상 Pod
+```
+외부 요청: ALB → 정상 Pod IP (`ip` Target)
+내부 요청: Workload → ClusterIP Service → 정상 Pod
 ```
 
 | Deployment | ClusterIP Service |
@@ -235,6 +239,7 @@ Label이 일치하는 정상 Pod
 | `auth-api` | `auth` |
 | `recommendation-api` | `recommendation` |
 | `social-api` | `social` |
+| `ai-api` | `ai` |
 | `ai-worker` | 없음 |
 
 ClusterIP는 Pod의 변경 가능한 IP 대신 고정된 이름과 주소를 제공합니다. `ai-worker`는 외부 요청을 받지 않고 Stream을 소비하므로 일반 Service를 두지 않습니다.
@@ -248,128 +253,147 @@ Node Group은 팀이 아니라 EC2 사양·중요도·구매 방식이 다를 �
 | `system-ng` | 플랫폼 Controller·수집기 | 애플리케이션 부하에서 플랫폼 기능 보호 |
 | `application-ng` | Frontend·Backend·AI Worker | 범용 On-Demand 자원을 공유해 파편화 방지 |
 
-`system-ng`에는 Taint를 적용해 플랫폼 Pod만 배치합니다. AI Worker의 자원 경합이나 Spot 요구가 확인되면 별도 Worker Node Group을 추가합니다.
-
 ---
 
-## 6. 외부 트래픽과 Gateway API
+## 6. 외부 트래픽과 Ingress
 
 ### 6.1 요청 구조
 
-```text
-사용자
-  ↓
-CloudFront + WAF
-  ↓ HTTPS
-ALB
-  ↓ Gateway API HTTPRoute
- ├─ /*                        → frontend ClusterIP
- ├─ /api/v1/auth/*            → auth ClusterIP
- ├─ /api/v1/recommendation/*  → recommendation ClusterIP
- ├─ /api/v1/social/*          → social ClusterIP
- └─ /ws/*                     → social ClusterIP
+```
+브라우저 ──────────────┐
+                      ↓
+Next.js SSR → 공개 도메인 → WAF가 연결된 ALB
+                         ├─ 화면 경로 → frontend
+                         ├─ 인증 경로 → auth
+                         ├─ 상품 경로 → recommendation
+                         ├─ 친구 경로 → social
+                         └─ AI 대화 경로 → ai
 ```
 
-세부 경로는 Backend 코드의 실제 prefix를 확인한 후 확정합니다.
+브라우저의 API 요청과 Next.js 서버의 SSR 요청은 같은 공개 도메인과 경로별 라우팅 규칙을 사용합니다. Next.js의 `BACKEND_API_BASE_URL`을 공개 도메인으로 설정하면 현재 FE 코드의 단일 Backend 주소를 유지할 수 있습니다.
 
-### 6.2 외부 진입 방식 비교
+SSR 요청은 공개 도메인을 통해 ALB로 다시 들어오므로 내부 Service를 직접 호출하는 방식보다 경로가 길어집니다. 초기에는 브라우저와 SSR의 라우팅 규칙을 하나로 유지하고, SSR 호출량과 지연을 확인해 내부 진입점이 필요한지 판단합니다. 내부 ALB는 현재 구성에 포함하지 않습니다.
 
-| 방식 | 장점 | 단점 | 판단 |
-| --- | --- | --- | --- |
-| ALB | HTTP 경로 Routing, WebSocket, AWS 연동 | TCP·고정 IP 요구에는 부적합 | 선택 |
-| NLB | TCP·UDP, 고정 IP | HTTP 경로 Routing 기능 부족 | 제외 |
-| API Gateway | API Key·사용량 관리 | ALB와 기능 중복, 추가 비용 | 제외 |
-| ALB + NGINX | 세밀한 Proxy 제어 | Network Hop·운영 부담 증가 | 제외 |
+### 6.2 기능별 경로
 
-### 6.3 ALB Ingress와 Gateway API
+| Service | 담당 경로 예시 |
+| --- | --- |
+| `auth` | `/api/v1/auth/...`, 기본 `/api/v1/users/...`, `/api/v1/guidance` |
+| `recommendation` | `/api/v1/products/...`, 개인·선물 추천, 구매 확인 |
+| `social` | `/api/v1/friends/...`, 알림, 푸시 구독 |
+| `ai` | `/api/v1/ai/conversations/...` |
+| `frontend` | API 이외의 화면 경로 |
 
-| 항목 | ALB Ingress | Gateway API |
+`/api/v1/users/me/...`에는 여러 기능의 API가 있으므로 구체적인 경로를 우선 매칭하고, 나머지 `/api/v1/users/...`를 `auth`로 보냅니다. `/api/v1/users/{userId}/gift-recommendations`는 중간에 가변 ID가 있어 단순 경로 접두어로 추천 Pool에 분리하기 어려우므로 초기에는 `auth`로 보냅니다. Backend Pool은 동일한 Spring 이미지를 실행하므로 해당 요청을 처리할 수 있습니다. 배포 전 실제 Controller 경로와 Ingress 규칙의 누락·충돌을 확인합니다. [Kubernetes Ingress 경로 매칭](https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types)
+
+`ai-api`는 사용자 HTTP 요청을 받고, `ai-worker`는 Redis Streams 작업을 소비합니다. 따라서 `ai-worker`에는 외부 경로를 두지 않습니다.
+
+### 6.3 외부 진입 방식 비교
+
+| 방식 | 장점 | Need U 판단 |
 | --- | --- | --- |
-| Resource | Ingress | GatewayClass·Gateway·HTTPRoute |
-| 관리 구조 | 인프라와 Route 결합 | Gateway와 Route 소유권 분리 |
-| Namespace 위임 | 제한적 | `allowedRoutes` 제공 |
-| 운영 난이도 | 단순 | Resource와 검증 항목 증가 |
-| 장점 | 검증된 기존 방식 | 팀별 Route 관리와 확장에 유리 |
+| **ALB** | HTTP 경로별 분기와 WebSocket 지원 | 선택 |
+| NLB | TCP·UDP와 고정 IP에 적합 | HTTP 경로별 분기 요구에 맞지 않음 |
+| API Gateway | API Key·사용량 관리에 유리 | 현재 요구에 비해 관리 계층과 비용이 추가됨 |
+| ALB + NGINX | 세밀한 프록시 제어 가능 | 현재 경로 분기는 ALB로 처리할 수 있어 추가하지 않음 |
 
-플랫폼 팀은 `platform` Namespace에서 Gateway·TLS·ALB를 관리하고, 애플리케이션 팀은 각 Namespace의 HTTPRoute를 관리합니다.
+### 6.4 Ingress와 Gateway API 비교
 
-### 6.4 ALB Target Type
+| 항목 | Ingress + IngressGroup | Gateway API |
+| --- | --- | --- |
+| ALB 공유 | Namespace별 Ingress를 하나의 ALB로 묶음 | 공통 Gateway에 Namespace별 HTTPRoute 연결 |
+| 책임 분리 | RBAC와 변경 검토 규칙으로 관리 | Gateway와 HTTPRoute의 관리 주체를 구분 |
+| 경로 관리 | 현재의 단순한 화면·API 경로에 적합 | 팀별 Route 독립 배포에 유리 |
+| 운영 부담 | 공유 설정의 충돌에 주의 필요 | 리소스와 Controller 검증 항목 증가 |
 
-```text
-instance: ALB → NodePort → Service → Pod
+Need U의 현재 경로는 Frontend의 화면 경로 `/`와 Backend의 `/api/v1/...`로 구분됩니다. **플랫폼 팀이 공통 ALB 설정과 Ingress 변경을 관리하는 운영 방식**에서는 Ingress로 필요한 라우팅을 구현할 수 있습니다. 따라서 Gateway API의 추가 구성을 도입하지 않습니다.
+
+`frontend`, `backend` Namespace에 각각 Ingress를 두고 **IngressGroup으로 ALB 하나를 공유**합니다. 플랫폼 팀은 IngressGroup·인증서·공통 ALB 설정과 경로 충돌 검토를 담당합니다. FE·BE 팀은 자신의 경로 변경을 제안합니다. 같은 IngressGroup의 설정은 공유 ALB 전체에 영향을 줄 수 있으므로 Ingress 변경 권한은 제한합니다. Backend의 구체적인 API 규칙이 Frontend의 `/` 규칙보다 먼저 적용되도록 IngressGroup의 Rule 우선순위를 설정하고 검증합니다. [AWS Load Balancer Controller — IngressGroup](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#ingressgroup)
+
+### 6.5 ALB Target Type
+
+```
+instance: ALB → NodePort → Pod
 ip:       ALB → Pod IP
 ```
 
-NodePort 경유를 제거하고 Pod 상태를 직접 확인하기 위해 `ip`를 선택합니다. `TargetGroupConfiguration`에 `targetType: ip`와 Health Check를 명시합니다.
+**`ip` Target Type**을 선택합니다. NodePort 경유를 줄이고 ALB가 Pod 단위로 Target 상태를 확인할 수 있기 때문입니다. 각 Ingress는 기능별 `ClusterIP` Service를 대상으로 지정하고, AWS Load Balancer Controller가 해당 Pod IP를 ALB Target에 등록합니다. [AWS Load Balancer Controller — Target Type](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#traffic-routing)
 
-### 6.5 CloudFront·WAF
+### 6.6 WAF
 
-- `/_next/static/*`와 버전 고정 정적 자산만 캐시합니다.
-- API, 로그인, 사용자별 SSR, WebSocket·SSE는 캐시하지 않습니다.
-- WAF Managed Rule과 Rate-based Rule을 적용합니다.
-- ALB Security Group은 CloudFront Managed Prefix List만 허용합니다.
-- CloudFront 전용 비밀 Header가 없으면 ALB에서 `403`을 반환합니다.
+WAF의 Regional Web ACL을 공개 ALB에 연결하고 Managed Rule과 Rate-based Rule을 적용합니다. [AWS WAF — 보호할 수 있는 리소스](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html)
 
 ### 결정
 
-> Need U는 플랫폼 팀과 애플리케이션 팀의 라우팅 관리 범위를 분리하고 기능별 Route를 독립적으로 관리하기 위해 Gateway API와 ALB를 사용합니다. ALB는 HTTP 경로 Routing과 WebSocket을 지원하며 `ip` Target Type으로 Pod에 직접 전달합니다.
+> WAF를 연결한 공개 ALB 하나를 진입점으로 사용합니다. `frontend`와 `backend` Namespace의 Ingress는 IngressGroup으로 ALB를 공유하며, 플랫폼 팀이 공통 설정과 경로 변경을 관리합니다. ALB는 `ip` Target으로 Pod에 전달하고, 브라우저와 SSR 요청은 같은 공개 도메인과 라우팅 규칙을 사용합니다.
+> 
 
 ---
 
 ## 7. Pod Network: AWS VPC CNI
 
-### 7.1 비교 대상
+### 7.1 네트워크 구성요소의 역할
 
-EKS Pod Network는 VPC CNI 외에도 Calico, Cilium, Antrea 같은 호환 CNI를 사용할 수 있습니다. Calico·Cilium·Antrea는 VPC CNI를 완전히 교체하거나, VPC CNI를 유지하면서 NetworkPolicy 기능을 추가할 수 있으므로 두 역할을 구분해야 합니다.
+| 구성요소 | 역할 |
+| --- | --- |
+| **CNI** | Pod에 IP를 할당하고 통신 경로를 구성 |
+| **ALB·Ingress** | URL 경로에 따라 요청을 받을 Pod 집합 선택 |
+| **NetworkPolicy** | Pod의 수신·송신 연결을 IP·Port 기준으로 제한 |
 
-| 방식 | 주요 특징 | 장점 | Need U 관점의 단점 |
-| --- | --- | --- | --- |
-| **AWS VPC CNI** | Pod에 VPC IP 직접 할당 | EKS·ALB `ip` Target·AWS Network와 단순하게 연동 | VPC IP 소비, 기본 정책은 L3·L4 중심 |
-| **Calico** | BGP·VXLAN Network 또는 Policy 전용 사용 | 확장 NetworkPolicy와 FQDN 등 세밀한 정책 | Tigera 구성요소와 정책 체계를 추가 운영 |
-| **Cilium** | eBPF 기반 Network·Policy·Hubble 관측 | L3~L7 정책, 상세 Network 관측, kube-proxy 대체 가능 | eBPF·Cilium Agent·Hubble 운영 필요 |
-| **Antrea** | Open vSwitch 기반 Network·Policy | Policy 전용 모드와 확장 정책 지원 | OVS·Antrea 구성요소를 운영해야 하며 현재 요구에 고유한 이점이 적음 |
+Ingress는 `/api/v1/products/...` 같은 **HTTP 경로**를 구분합니다. NetworkPolicy는 URL을 구분하지 않으며, 선택한 Pod가 연결을 주고받을 수 있는지만 제어합니다. Kubernetes NetworkPolicy
 
-Flannel은 단순 Overlay Network에 적합하지만 NetworkPolicy를 직접 제공하지 않고 AWS 관리형 서비스와의 통합 이점도 적습니다. Weave Net 등 기존 Overlay CNI도 EKS Production 설계의 우선 후보로 삼을 근거가 없어 비교 대상에서 제외합니다.
+### 7.2 CNI 비교와 선택
 
-AWS는 EC2 기반 EKS에서 VPC CNI를 직접 지원하며, 대체 CNI를 사용하려면 상용 지원 또는 자체 문제 해결 역량을 갖출 것을 권고합니다. 대체 CNI를 사용할 수 없다는 뜻은 아니지만 장애 분석과 Upgrade 책임이 플랫폼 팀으로 더 많이 이동합니다.
+| 방식 | Pod 네트워크 구성 | Need U 판단 |
+| --- | --- | --- |
+| **AWS VPC CNI** | Pod에 VPC IP 할당 | AWS VPC·ALB `ip` Target과 연동이 단순해 선택 |
+| **Calico** | 직접 라우팅 또는 IP-in-IP·VXLAN 등 사용 | 다양한 연결 방식과 확장 정책이 현재 필수 요구는 아님 |
+| **Cilium** | eBPF 기반 네트워크·정책·관측 | 고급 정책·관측을 위해 별도 구성요소를 운영해야 함 |
+| **Antrea** | Open vSwitch 기반 네트워크·정책 | OVS 기반 기능 요구가 없음 |
 
-참고: [EKS 대체 CNI 플러그인](https://docs.aws.amazon.com/eks/latest/userguide/alternate-cni-plugins.html) · [Cilium AWS VPC CNI Chaining](https://docs.cilium.io/en/stable/installation/cni-chaining-aws-cni/) · [Calico on EKS](https://docs.tigera.io/calico/latest/getting-started/kubernetes/managed-public-cloud/eks/)
+Flannel은 Pod 연결에 집중하며 단독으로는 NetworkPolicy를 집행하지 않아 우선 후보에서 제외합니다. AWS는 EC2 기반 EKS에서 VPC CNI를 직접 지원하며, 대체 CNI 사용 시 자체 문제 해결 역량이나 별도 지원을 권고합니다. [AWS — EKS 대체 CNI](https://docs.aws.amazon.com/eks/latest/userguide/alternate-cni-plugins.html)
 
-### 7.2 선택
+**Need U의 선택 근거는 애플리케이션 Pod끼리 다른 Node에서 직접 호출하기 때문이 아닙니다.**
 
-Need U는 **AWS VPC CNI와 Kubernetes NetworkPolicy**를 선택합니다.
+현재 주요 경로는 `ALB → Pod`, `Pod → RDS·Valkey`, `AI Worker → Valkey·Vertex AI`입니다. Pod에 VPC IP를 부여하는 AWS VPC CNI가 이 AWS 중심 구성에 적합하므로 선택합니다. 다른 Node의 Pod와 통신할 수 있는 기능은 유지하지만, 현재 애플리케이션의 주요 호출 경로로 가정하지 않습니다.
 
-- ALB `ip` Target이 Pod의 VPC IP로 직접 요청을 전달하는 구조와 맞습니다.
-- RDS·Valkey 등 VPC 내부 AWS Resource와 별도 Overlay 없이 통신할 수 있습니다.
-- EKS Add-on으로 Version과 설정을 관리할 수 있습니다.
-- 현재 필요한 격리는 Namespace와 Workload 간 L3·L4 접근 제한입니다.
-- Cilium의 세밀한 L7 정책·Hubble 관측은 현재 필수 요구가 아니며 추가 운영 요소를 만듭니다.
-- Antrea를 추가해 얻을 고유한 이점이 현재 없습니다.
+VPC CNI는 Pod가 VPC IP를 사용하므로 3개 AZ의 Subnet IP 여유와 Node당 Pod 수를 산정해야 합니다. ALB의 `ip` Target이 VPC CNI에서만 가능한 기능이라는 의미는 아닙니다. [AWS — EKS 네트워킹](https://docs.aws.amazon.com/eks/latest/best-practices/networking.html)
 
-VPC CNI는 Pod에 VPC IP를 할당하므로 Subnet IP와 ENI 한도를 관리해야 하고 고급 L7·FQDN 정책은 제공하지 않습니다. Need U는 VPC 주소 용량을 산정하고, 네트워크 정책은 Kubernetes NetworkPolicy에서 관리합니다.
+### 7.3 실제 통신과 접근 정책
 
-### 7.3 정책 원칙
+| 통신 | 실제 용도 | 확인할 정책 |
+| --- | --- | --- |
+| 브라우저 → WAF가 연결된 ALB → API Pod | 일반 API·SSE·WebSocket | Ingress 경로, ALB 보안 설정, Pod 수신 허용 |
+| Next.js Pod → 공개 도메인 → WAF가 연결된 ALB → API Pod | 인증·SSR 데이터 조회 | Next.js 송신과 ALB에서 Pod로 들어오는 연결 허용 |
+| API Pod → RDS·Valkey | DB·Cache·Lock·Pub/Sub | Pod 송신 정책과 대상 Security Group |
+| AI Worker → Valkey·Vertex AI | Stream 소비·AI 추론 호출 | Worker 구현에 맞는 송신 경로 |
+| Pod → CoreDNS | DNS 이름 조회 | DNS 통신 허용 |
 
-1. Namespace에 기본 Deny 적용
-2. 필요한 Workload 간 통신만 허용
-3. CoreDNS, RDS, Valkey와 외부 API 통신 허용
+V3에서는 Next.js의 `BACKEND_API_BASE_URL`을 공개 도메인으로 설정하므로 Frontend Pod가 Backend Pod를 직접 호출하는 정책을 가정하지 않습니다. 현재 코드에서 Backend Pod 사이의 직접 HTTP 호출은 확인되지 않았습니다. Redis Pub/Sub를 통한 이벤트 공유는 Pod 간 직접 HTTP 호출과 구분합니다.
 
-NetworkPolicy는 기본 Deny로 시작하되 DNS와 필요한 외부 서비스 통신이 차단되지 않도록 함께 구성합니다.
+NetworkPolicy는 Label로 적용할 Pod를 선택합니다. 기본 Deny를 적용할 때는 위 표의 통신과 Health Check를 함께 허용해야 합니다. 특히 ALB `ip` Target의 요청·Health Check가 차단되지 않는지 Dev에서 확인합니다. Kubernetes NetworkPolicy
+
+VPC CNI의 NetworkPolicy 기능은 별도 활성화가 필요합니다. 새 Pod에 정책이 적용되기 전 잠시 통신이 허용되는 동작을 피하려면 `strict` 모드를 검토합니다. 이 경우 DNS 등 필수 허용 정책을 먼저 준비해야 합니다. [AWS — EKS NetworkPolicy 적용 모드](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html)
+
+### 결정
+
+> Need U는 ALB가 Pod IP로 요청을 전달하고 Pod가 AWS 자원과 통신할 네트워크로 **AWS VPC CNI**를 사용합니다. HTTP 경로별 분기는 **ALB·Ingress**, 필요한 연결의 허용 범위는 **NetworkPolicy**가 담당합니다. 접근 정책은 실제로 확인된 통신을 기준으로 작성합니다.
+> 
 
 ---
 
 ## 8. Auto Scaling과 Replica
 
-| Deployment | 최소 | 초기 최대 | 방식 | 주요 지표 |
-| --- | ---: | ---: | --- | --- |
-| `frontend` | 3 | 6 | HPA | CPU·RPS·p95 |
-| `auth-api` | 3 | 6 | HPA | CPU·RPS·오류율 |
-| `recommendation-api` | 3 | 6 | HPA | CPU·RPS·DB Pool 대기 |
-| `social-api` | 3 | 6 | HPA | CPU·RPS·WebSocket 연결 수 |
-| `ai-worker` | 2 | 4 | KEDA | Stream Lag·Pending 시간 |
-
-- API 최소 3개는 3 AZ 분산을 위한 초기 가용성 값입니다.
-- API 최대 6개는 AZ당 1개에서 2개로 확장하도록 정한 초기 상한입니다.
+| Deployment | 최소 | 초기 최대 | 확장 기준 | 함께 관측할 지표 |
+| --- | --- | --- | --- | --- |
+| `frontend` | 3 | 6 | HPA: CPU 60% | RPS·p95 |
+| `auth-api` | 3 | 6 | HPA: CPU 60% | RPS·오류율 |
+| `recommendation-api` | 3 | 6 | HPA: CPU 60% | RPS·DB Pool 대기 |
+| `social-api` | 3 | 6 | HPA: CPU 60% | RPS·알림 SSE 연결 수 |
+| `ai-api` | 3 | 6 | HPA: CPU 60% | RPS·AI 대화 SSE 연결 수 |
+| `ai-worker` | 2 | 4 | KEDA: Stream Lag | Pending 수·대기시간 |
+- Frontend와 각 API의 최소 3개는 3 AZ 분산을 위한 초기 가용성 값이며, AZ 장애 후 Peak 처리 용량을 보장하는 수치는 아닙니다.
+- Frontend와 각 API의 최대 6개는 AZ당 1개에서 2개로 확장하는 초기 검증 상한입니다.
 - HPA CPU Target은 60%로 시작합니다.
 - `topologySpreadConstraints`로 AZ 분산을 제어합니다.
 - VPA는 추천값만 수집하고 Helm Values에 수동 반영합니다.
@@ -380,7 +404,7 @@ Frontend와 Backend API는 요청 처리량이 CPU 사용량과 함께 증가하
 
 ## 9. AI 추론 플랫폼
 
-```text
+```
 Backend API
 → Valkey Stream
 → AI Worker
@@ -413,7 +437,9 @@ Backend API
 | Pub/Sub·Lock·Streams | 지원 | 호환 지원 |
 | ElastiCache | 지원 | 지원, 비용상 이점 |
 
-기존 Redis 명령과 Spring Data Redis 호환성을 유지하면서 라이선스와 AWS 비용을 고려해 ElastiCache for Valkey를 선택합니다.
+<img width="940" height="314" alt="image" src="https://github.com/user-attachments/assets/a34decac-ddd7-452a-a26c-156f0d74b99a" />
+
+두 엔진 모두 Need U에 필요한 Pub/Sub·Lock·Streams를 지원합니다. 동일 구성의 서울 리전 예상 비용은 Redis OSS 월 $137.24, Valkey 월 $109.79로 Valkey가 약 20% 낮습니다. 기존 Spring Redis Client와 명령 호환성을 검증하는 조건으로 V3에는 ElastiCache for Valkey를 선택합니다. 이 금액은 비교한 구성의 예상치이며, V3의 두 Cluster와 복제 Node를 포함한 총비용은 별도 산정합니다.
 
 ### 10.2 Cluster 분리
 
@@ -422,13 +448,13 @@ Backend API
 | Valkey A | OAuth, Rate Limit, Cooldown, 일반 Lock, Pub/Sub |
 | Valkey B | AI·대량 알림 Stream, Consumer Group, AI 대화 Lock |
 
-Cache·실시간 전달과 작업 Queue를 분리해 Queue 부하가 로그인·Rate Limit에 전파되는 범위를 줄입니다. 두 Cluster는 Multi-AZ와 Automatic Failover를 적용합니다.
+사용자 요청·실시간 전달용 A와 작업의 대기·완료 여부를 추적하는 B를 분리해 Queue 부하가 로그인·Rate Limit에 전파되는 범위를 줄입니다. AI 대화 Lock은 Stream 작업 등록과 함께 처리하므로 B에 둡니다. 두 Cluster는 Multi-AZ와 Automatic Failover를 적용합니다.
 
 ### 10.3 전환과 복구
 
-V2 Redis OSS를 즉시 제거하지 않고 Stream용 Valkey B 도입 → AI 작업 전환 → Valkey A 이전 → 기존 Redis 제거 순서로 전환합니다.
+Stream용 Valkey B를 새로 도입해 AI 작업을 전환합니다. 기존 V2 ElastiCache Redis OSS는 백업·호환성·재연결 동작을 확인한 뒤 Valkey 엔진으로 업그레이드하여 A로 사용합니다. 현재 V2는 단일 Node이므로 엔진 전환 중 요청 중단 가능성을 고려해 작업 시간을 정합니다. 기존 저장소를 A로 전환하므로 별도의 ‘기존 Redis 제거’ 단계는 없습니다. ElastiCache Redis OSS → Valkey 전환 · Node 기반 업그레이드 주의사항
 
-```text
+```
 AI 요청
 → RDS PENDING 저장
 → Valkey Stream 등록
@@ -440,7 +466,7 @@ AI 요청
 
 - Worker 중단 시 다른 Worker가 Pending 작업을 회수합니다.
 - 애플리케이션 작업 ID로 멱등성을 보장합니다.
-- Valkey 데이터 유실 시 RDS의 미완료 작업을 다시 등록합니다.
+- RDS에는 `PENDING`인데 Stream에 없는 작업이나 Valkey 데이터 유실로 사라진 작업은 RDS 기록을 기준으로 다시 등록합니다.
 - Queue 적체 시 KEDA Scale-out 후 한도를 넘으면 신규 요청을 제한합니다.
 
 ---
@@ -453,7 +479,7 @@ AI 요청
 
 Pod 증가에 따라 DB 연결 수도 증가하므로 다음을 함께 산정합니다.
 
-```text
+```
 최대 Backend Pod 수 × Pod별 Hikari Pool 크기
 ≤ RDS 허용 연결 수
 ```
@@ -476,8 +502,8 @@ API Pod 내부 Scheduler 대신 Kubernetes CronJob으로 실행합니다.
 
 | 도구 | 역할 |
 | --- | --- |
-| Terraform | VPC, EKS, Node Group, RDS, Valkey, IAM, CloudFront·WAF, GCP 인프라 |
-| Helm | Deployment, Service, Gateway, HTTPRoute, NetworkPolicy, HPA, KEDA, CronJob Template |
+| Terraform | VPC, EKS, Node Group, RDS, Valkey, IAM, WAF와 ALB 관련 보안 설정, GCP 인프라 |
+| Helm | Deployment, Service, Ingress, NetworkPolicy, HPA, KEDA, CronJob Template |
 | GitHub Actions | Test, Image Build, ECR Push, 배포 승인과 GitOps 값 갱신 |
 | Argo CD | GitOps 저장소의 Helm 설정을 EKS에 지속 동기화 |
 
@@ -497,7 +523,7 @@ Need U는 기능별 Deployment와 Dev·Production의 Sync·Health 상태를 한 
 
 Need U는 **공통 Application Chart와 서비스·환경별 Values**를 사용합니다. Frontend와 Backend API는 Deployment·Service·Probe·Auto Scaling 구조가 유사하므로 공통 Template을 재사용하고 차이만 Values로 관리합니다.
 
-```text
+```
 gitops/
 ├─ charts/
 │  └─ application/
@@ -518,6 +544,7 @@ gitops/
 │  │  ├─ auth-api.yaml
 │  │  ├─ recommendation-api.yaml
 │  │  ├─ social-api.yaml
+│  │  ├─ ai-api.yaml
 │  │  └─ ai-worker.yaml
 │  └─ production/
 │     ├─ frontend.yaml
@@ -525,10 +552,11 @@ gitops/
 │     ├─ auth-api.yaml
 │     ├─ recommendation-api.yaml
 │     ├─ social-api.yaml
+│     ├─ ai-api.yaml
 │     └─ ai-worker.yaml
 └─ platform/
    ├─ argocd/
-   ├─ gateway/
+   ├─ ingress/
    └─ network-policy/
 ```
 
@@ -536,21 +564,22 @@ gitops/
 | --- | --- |
 | Frontend·API | Deployment, ClusterIP Service, HPA, Probe 사용 |
 | AI Worker | Service와 HPA 비활성화, KEDA와 Worker Probe 사용 |
-| Gateway·NetworkPolicy | Application Chart와 분리해 플랫폼 영역에서 관리 |
+| Ingress·NetworkPolicy | Application Chart와 분리해 플랫폼 영역에서 관리 |
 
-AI Worker에 HTTP Service와 HPA가 자동 생성되지 않도록 Template을 조건부로 구성합니다. Gateway는 애플리케이션 배포 때마다 함께 변경되지 않도록 별도 Chart 또는 Argo CD Application으로 관리합니다.
+AI Worker에 HTTP Service와 HPA가 자동 생성되지 않도록 Template을 조건부로 구성합니다. 공유 ALB의 Ingress 설정은 애플리케이션 배포 때마다 함께 변경되지 않도록 별도 Chart 또는 Argo CD Application으로 관리합니다.
 
 ### 12.4 Argo CD Application 구성
 
 Argo CD Application은 환경과 독립 배포 단위별로 구성합니다.
 
-```text
+```
 Argo CD
 ├─ Dev Cluster
 │  ├─ frontend
 │  ├─ auth-api
 │  ├─ recommendation-api
 │  ├─ social-api
+│  ├─ ai-api
 │  ├─ ai-worker
 │  └─ platform
 └─ Production Cluster
@@ -558,11 +587,12 @@ Argo CD
    ├─ auth-api
    ├─ recommendation-api
    ├─ social-api
+   ├─ ai-api
    ├─ ai-worker
    └─ platform
 ```
 
-애플리케이션 Workload는 기능별 Sync·Health와 Rollback 범위를 분리합니다. Gateway·NetworkPolicy는 플랫폼 팀이 관리하는 별도 Application으로 두어 애플리케이션 배포 권한과 분리합니다. 반복되는 Application 정의는 ApplicationSet으로 생성할 수 있습니다.
+애플리케이션 Workload는 기능별 Sync·Health와 Rollback 범위를 분리합니다. Ingress·NetworkPolicy는 플랫폼 팀이 관리하는 별도 Application으로 두어 애플리케이션 배포 권한과 분리합니다. 반복되는 Application 정의는 ApplicationSet으로 생성할 수 있습니다.
 
 Namespace, RBAC, ResourceQuota와 LimitRange는 플랫폼 Application이 먼저 생성합니다. Workload Application은 이미 존재하는 `frontend`, `backend` Namespace에 배포하며 임의로 Namespace를 생성하지 않습니다.
 
@@ -586,7 +616,9 @@ V2의 GitHub Actions는 Test·Image Build·ECR Push·환경별 승인을 이미 
 | ECS Service 안정 상태 확인 | Argo CD Sync·Health 확인 |
 | 이전 Task Definition으로 롤백 | 이전 Production SHA로 GitOps 값 복원 |
 
-```text
+<img width="1100" height="500" alt="image" src="https://github.com/user-attachments/assets/872661db-94ca-4673-8322-7107ab861a84" />
+
+```
 dev Branch Merge
 → GitHub Actions Test
 → Image Build
@@ -611,7 +643,7 @@ Staging Cluster는 초기에는 운영하지 않으므로 기본 배포 경로�
 
 FE와 Backend Workflow가 같은 파일을 동시에 수정하지 않도록 Values를 Component별로 분리합니다. 동일 Component의 배포가 겹치지 않도록 GitHub Actions `concurrency`를 적용하고, Push 충돌 시 최신 변경을 다시 받아 재시도합니다.
 
-Backend 네 Deployment는 하나의 `needu-backend` Spring Image를 공유합니다. Image Digest는 환경별 `backend-image.yaml` 한 곳에서 관리하고 `auth-api`, `recommendation-api`, `social-api`, `ai-worker`가 공통으로 참조합니다. Image 변경 시 네 Deployment가 함께 업데이트될 수 있지만 Replica, Probe, HPA·KEDA, Resource와 실행 역할은 서비스별 Values에서 독립적으로 관리합니다.
+Backend의 API Pool 네 개와 AI Worker는 하나의 `needu-backend` Spring Image를 공유하도록 설계합니다. Image Digest는 환경별 `backend-image.yaml` 한 곳에서 관리합니다. Image 변경 시 모든 Backend Deployment가 함께 업데이트될 수 있습니다. Replica·Probe·HPA는 Pool별로 설정하지만, 실제 실행 역할까지 분리하려면 Worker 전용 실행 설정과 기존 Scheduler·Subscriber의 중복 실행 방지 검증이 필요합니다.
 
 Production 승인은 Application Repository의 GitHub Environment에서 한 번만 수행합니다. 승인된 Workflow가 전용 Bot 계정으로 GitOps 저장소를 갱신하며 Bot 이외의 직접 변경은 Branch Protection으로 제한합니다.
 
@@ -623,10 +655,9 @@ Production 승인은 Application Repository의 GitHub Environment에서 한 번�
 | Version Tag | Release 번호 관리가 추가로 필요 |
 | Git SHA | Source Commit과 Image를 바로 연결할 수 있어 선택 |
 | Image Digest | 가장 정확한 식별자이므로 SHA Tag와 함께 기록 |
-
 - ECR Tag는 Git SHA를 사용하고 Tag Immutability를 활성화합니다.
 - Dev에서 확인한 Image를 재빌드하지 않고 Production으로 승격합니다.
-- Backend 네 Deployment는 같은 Backend Image Tag를 공유합니다.
+- Backend Deployment는 같은 Backend Image Tag를 공유합니다.
 - Helm Values에는 가능하면 `repository@sha256:digest`를 기록해 배포 Image를 고정하고, Git SHA Tag는 Source Commit 추적에 사용합니다.
 
 ### 12.8 Rollout 방식
@@ -669,24 +700,18 @@ Argo CD는 이전 SHA를 다시 Rolling Update하므로 즉시 전환되지는 �
 
 ### 12.10 배포 안전장치
 
-- `progressDeadlineSeconds`로 새 Pod가 Ready가 되지 않는 배포를 감지합니다.
-- Argo CD `Degraded`, Rollout 진행 제한 초과와 배포 중 5xx 증가를 Alert 대상으로 삼습니다.
-- GitHub Actions는 제한된 Argo CD API Token으로 대상 Application의 Sync·Health 완료를 기다리며 Cluster `kubeconfig`는 갖지 않습니다.
-- GitHub Actions의 AWS 접근에는 OIDC를 사용하고 장기 Access Key를 저장하지 않습니다.
-- Production 승격 전에 Container Image 취약점 Scan을 수행하고 Critical 취약점 처리 기준을 정합니다.
-- ALB Target 해제 전에 Pod가 종료되지 않도록 `preStop`, `terminationGracePeriodSeconds`와 Target Group Deregistration Delay를 함께 조정합니다.
-- Spring Backend는 `server.shutdown=graceful`을 사용해 처리 중 요청을 가능한 범위에서 완료합니다.
-- SSE·WebSocket은 배포 중 연결 종료 가능성을 허용하고 Client 재연결로 복구합니다.
-- Rolling Update 중 구·신 Backend가 같은 Valkey Channel과 Stream을 사용하므로 Message Schema는 하위 호환되게 변경합니다.
-- DB Schema는 기존 Version과 새 Version이 함께 동작하도록 Expand/Contract 방식으로 변경합니다.
+- 새 Pod가 준비되지 않거나 배포 중 5xx가 증가하면 배포 실패로 감지하고 알립니다.
+- Production 배포 전 Image 취약점을 검사하고, Argo CD의 배포 상태를 확인합니다.
+- 기존 Pod는 새 요청을 중단한 뒤 처리 중인 요청을 마칠 시간을 두고 종료합니다.
+- GitHub Actions는 OIDC로 AWS에 접근하며 Cluster 자격 증명을 보관하지 않습니다.
 
-DB 변경을 수동 SQL로만 관리하면 실행 누락과 적용 이력 확인이 어렵습니다. 현재 `db/manual` 절차를 유지하더라도 장기적으로 Flyway 또는 Liquibase로 Version과 적용 이력을 관리하는 방안을 검토합니다. Rollback 시 Database를 자동으로 되돌리지 않으므로 기존 코드가 무시할 수 있는 Column 추가를 먼저 배포합니다.
+SSE·WebSocket 재연결과 메시지 호환 방식은 애플리케이션 설계에서 정합니다.
 
 ### 12.11 Terraform 변경 흐름
 
 애플리케이션 배포와 인프라 변경은 같은 Workflow에서 처리하지 않습니다.
 
-```text
+```
 Terraform 변경 PR
 → fmt·validate·정적 검사
 → terraform plan 생성
@@ -704,6 +729,7 @@ Terraform 변경 PR
 ### 결정
 
 > GitHub Actions는 Test·Image Build·승인을 담당하고 Argo CD는 GitOps 저장소의 선언 상태를 EKS에 반영합니다. Image는 Git SHA로 식별해 Dev에서 확인한 동일 Image를 Production에 승격합니다. Production은 승인 후 Rolling Update로 배포하고 이전 Production SHA를 지정하는 전용 Workflow로 Rollback합니다.
+> 
 
 ---
 
@@ -726,17 +752,35 @@ Terraform 변경 PR
 
 ## 14. Monitoring
 
-EKS 내부에는 수집기만 두고 장기 저장소와 Dashboard는 Cluster 외부의 관리형 서비스로 구성합니다. EKS 장애 시 모니터링 시스템까지 함께 영향을 받는 것을 줄이고 Prometheus·Grafana 저장소와 고가용성을 직접 운영하지 않기 위해서입니다.
+Pod는 교체되므로 Node에 접속하거나 현재 Pod의 로그만 확인해서는 지난 장애를 분석하기 어렵습니다. Need U는 EKS 내부에서 데이터를 수집하고, 저장소와 Dashboard는 Cluster 밖의 관리형 서비스로 운영합니다. EKS 장애 중에도 저장된 관측 데이터를 확인하고 Prometheus·Grafana의 저장소와 고가용성을 직접 관리하지 않기 위해서입니다.
 
-| 영역 | 구성 |
+### 14.1 관측 데이터와 수집 흐름
+
+| 데이터 | 확인하는 것 | 수집·저장 흐름 |
+| --- | --- | --- |
+| **Metrics** | 요청 성공률·응답시간, Pod·Node 자원, Queue 적체 | EKS 수집기 → Amazon Managed Service for Prometheus(AMP) |
+| **Logs** | 오류 내용과 발생 시점 | Pod 로그 → Fluent Bit → CloudWatch Logs |
+| **Traces** | 한 요청이 여러 구간을 거치며 지연된 위치 | 애플리케이션 계측 → ADOT → AWS X-Ray |
+| **Dashboard** | 위 데이터를 한 화면에서 조회 | Amazon Managed Grafana → AMP·CloudWatch·X-Ray |
+
+메트릭 수집기는 애플리케이션 메트릭과 `kube-state-metrics`의 Pod·Deployment 상태, Node 메트릭을 수집해 AMP로 보냅니다. Fluent Bit는 Node의 컨테이너 로그를 수집하므로 Pod가 교체된 뒤에도 CloudWatch Logs에서 이전 로그를 확인할 수 있습니다. [AMP 수집기](https://docs.aws.amazon.com/prometheus/latest/userguide/self-managed-collectors.html) · [EKS 로그 수집](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Container-Insights-EKS-logs.html)
+
+**PLG Stack**과 비교하면 Prometheus·Grafana의 역할은 유지하되, Need U는 Loki 대신 CloudWatch Logs를 사용합니다. Grafana는 데이터를 직접 저장하지 않고 각 저장소를 조회합니다. Traces는 PLG 기본 구성에 없으므로 별도 수집·저장이 필요합니다. [Amazon Managed Grafana 데이터 소스](https://docs.aws.amazon.com/grafana/latest/userguide/AMG-data-sources-builtin.html)
+
+### 14.2 Need U 필수 관측 대상
+
+| 범위 | 주요 지표 |
 | --- | --- |
-| Metrics | Amazon Managed Service for Prometheus |
-| Logs | CloudWatch Logs |
-| Traces | AWS X-Ray 또는 ADOT |
-| Dashboard | Amazon Managed Grafana |
-| Alert | CloudWatch Alarm·Alertmanager → SNS |
+| 사용자 요청 | 기능별 성공률·5xx·p95 응답시간, ALB Target 상태 |
+| EKS | Pod Restart·Pending·Ready 수, Node CPU·Memory |
+| 데이터·Queue | DB 연결 대기, Valkey 사용량, Stream Lag·Pending 작업의 대기시간 |
+| AI | Worker 처리 실패·재시도, Vertex AI 지연·오류 |
 
-필수 관측 대상은 요청 성공률·p95, Pod Restart·Pending, Node 자원, DB 연결 대기, Valkey Lag·Pending, AI Worker 실패, Vertex AI 지연·오류, ALB Target 상태입니다.
+특히 **Stream Lag**는 아직 Worker가 가져가지 않은 작업, **Pending**은 가져갔지만 완료하지 않은 작업을 구분해 확인합니다. Vertex AI는 GCP에서 실행되므로 AWS 지표와 함께 볼 수 있는 수집·Dashboard 연결 방식을 별도로 구성합니다.
+
+### 14.3 Alert
+
+요청 오류 증가, Ready Pod 부족, Queue 적체, Worker 실패처럼 사용자 기능에 영향을 주는 상태를 Alert로 설정합니다. CloudWatch Alarm 등의 알림은 SNS로 전달하며, Dashboard는 원인 분석에 사용합니다.
 
 ---
 
@@ -752,7 +796,7 @@ Probe는 Container의 상태를 Kubernetes에 알려주는 검사입니다. 세 
 | **Liveness** | Process가 재시작해야만 복구되는 상태인지 | Kubelet이 Container 재시작 | Deadlock·Event Loop 중단 등 내부 장애 복구 |
 | **Readiness** | 새 요청이나 작업을 받을 준비가 됐는지 | Service·ALB 대상에서 제외, 재시작하지 않음 | 시작·배포 중인 Pod로 트래픽 유입 방지 |
 
-```text
+```
 Pod 시작
 → Startup 성공
 → Liveness·Readiness 시작
@@ -788,7 +832,7 @@ CronJob인 AI 상품 카탈로그 Batch는 계속 실행되는 Pod가 아니므�
 
 | 대상 | Startup | Liveness | Readiness |
 | --- | --- | --- | --- |
-| `auth-api`·`recommendation-api`·`social-api` | `/livez` | `/livez` | `/readyz` |
+| `auth-api`·`recommendation-api`·`social-api`·`ai-api` | `/livez` | `/livez` | `/readyz` |
 | `frontend` | 시작이 충분히 빠르면 생략 | `/api/health/live` | `/api/health/ready` |
 | `ai-worker` | `/livez` | `/livez` | `/readyz` |
 | ALB Target Group | 해당 없음 | 해당 없음 | Backend·Frontend의 HTTP Health 경로 사용 |
@@ -800,7 +844,7 @@ CronJob인 AI 상품 카탈로그 Batch는 계속 실행되는 Pod가 아니므�
 - `/readyz`는 Web Server, 필수 Bean과 요청 처리 준비 상태를 확인합니다.
 - 두 경로는 인증 없이 Kubernetes와 ALB에서 접근할 수 있게 하되 상세 Component 정보는 노출하지 않습니다.
 - 현재 Spring Security는 `/actuator/health`만 허용하므로 `/livez`와 `/readyz` Endpoint 구현 및 Security 예외 설정이 필요합니다.
-- 세 Backend Deployment는 같은 Spring Image를 사용하므로 Probe 구조는 공통으로 관리합니다.
+- 네 Backend API Deployment는 같은 Spring Image를 사용하므로 Probe 구조는 공통으로 관리합니다.
 
 현재 `/actuator/health`는 Redis와 Database Health Indicator가 포함될 수 있어 Probe 경로로 그대로 사용하지 않습니다. Actuator Health Group 또는 별도 Endpoint를 이용해 `/livez`와 `/readyz`를 분리합니다.
 
@@ -825,7 +869,7 @@ CronJob인 AI 상품 카탈로그 Batch는 계속 실행되는 Pod가 아니므�
 
 ALB Health Check는 Kubernetes Probe가 아니지만 같은 준비 상태를 판단해야 합니다. Backend Target Group은 `/readyz`, Frontend Target Group은 `/api/health/ready`를 사용합니다.
 
-```text
+```
 Readiness 성공
 → Pod가 Service Endpoint에 포함
 → ALB Target Health Check 성공
@@ -844,7 +888,7 @@ ALB Health Check는 WebSocket이 아닌 일반 HTTP 경로를 사용합니다. �
 
 Startup 허용시간은 다음 원칙으로 정합니다.
 
-```text
+```
 Startup 허용시간 = 실제 기동시간 p99 × 안전계수
 failureThreshold = ceil(Startup 허용시간 ÷ periodSeconds)
 ```
@@ -865,5 +909,5 @@ failureThreshold = ceil(Startup 허용시간 ÷ periodSeconds)
 
 ## 최종 구조
 
-> Need U V3는 Dev·Production EKS를 분리하고 Production을 3 AZ로 구성합니다. 기능별 Backend Deployment는 동일한 Spring Image를 유지하면서 독립적인 ClusterIP Service·Replica·배포·Auto Scaling 정책을 갖습니다. 외부 요청은 Gateway API와 ALB로 라우팅하고, Pod 네트워크와 접근 제한은 AWS VPC CNI와 NetworkPolicy로 구성합니다.
-
+> Need U V3는 Dev·Production EKS를 분리하고 Production을 3 AZ로 구성합니다. 기능별 Backend Deployment는 동일한 Spring Image를 유지하면서 독립적인 ClusterIP Service·Replica·배포·Auto Scaling 정책을 갖습니다. 외부 요청은 Ingress와 ALB로 라우팅하고, Pod 네트워크와 접근 제한은 AWS VPC CNI와 NetworkPolicy로 구성합니다.
+>
