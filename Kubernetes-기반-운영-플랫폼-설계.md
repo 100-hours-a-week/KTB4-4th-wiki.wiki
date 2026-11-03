@@ -289,14 +289,31 @@ Next.js SSR → NAT → 공개 도메인 ───┤
 
 `/api/v1/users/me/...`에 기능이 섞여 있어 구체적인 경로를 먼저 매칭합니다. 가변 ID가 들어간 `/api/v1/users/{userId}/gift-recommendations`는 초기에는 `auth`로 보냅니다. Backend Pool은 동일한 Spring Image를 실행하므로 처리할 수 있습니다. 배포 전 Controller 경로와 Ingress 규칙을 대조합니다. `ai-worker`는 Stream 소비자이므로 외부 경로가 없습니다. [Kubernetes Ingress 경로 매칭](https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types)
 
-### 6.3 외부 진입 방식
 
-| 방식 | 장점 | Need U 판단 |
-| --- | --- | --- |
-| **ALB** | HTTP 경로 분기·WebSocket 지원 | 선택 |
-| NLB | TCP·UDP·고정 IP | HTTP 경로 분기에 부적합 |
-| API Gateway | API Key·사용량 관리 | 현재 요구 대비 비용·관리 계층 증가 |
-| ALB + NGINX | 세밀한 Proxy 제어 | 현재 경로는 ALB로 처리 가능 |
+### 6.3 외부 진입 방식 비교
+
+Need U는 하나의 공개 주소로 들어온 HTTP 요청을 URL 경로에 따라 Frontend와 기능별 Backend로 분기해야 합니다. 외부 진입 방식과 경로 분기를 담당하는 위치를 함께 비교했습니다.
+
+| 방식 | HTTP 경로 분기 | 장점 | Need U 판단 |
+| --- | --- | --- | --- |
+| **ALB** | ALB가 직접 분기 | 공개 진입점에서 Pod로 바로 전달하고 WAF를 연결할 수 있음 | **선택** |
+| NLB | NLB 자체는 분기하지 못함 | TCP·UDP와 고정 IP가 필요한 서비스에 적합 | 단독으로는 URL 경로 분기 요구를 처리할 수 없음 |
+| API Gateway | API Gateway가 직접 분기 | API Key·사용량 관리 등 API 관리 기능 제공 | 현재 요구에는 관리 계층과 비용이 추가됨 |
+| NLB + Envoy | EKS의 Envoy Pod가 분기 | 재시도·타임아웃·Rate Limit 등 세밀한 트래픽 정책 제공 | 프록시 Pod의 용량·배포·장애 대응이 추가됨 |
+| NLB + HAProxy | EKS의 HAProxy Pod가 분기 | HTTP 요청 조건에 따른 세밀한 분기 가능 | 현재 경로는 ALB로 처리할 수 있어 운영 부담이 추가됨 |
+| NLB + NGINX | EKS의 NGINX Pod가 분기 | HTTP 프록시 설정과 경로 제어가 유연함 | 현재 경로는 ALB로 처리할 수 있어 운영 부담이 추가됨 |
+
+```text
+ALB:          사용자 → ALB(경로 분기) → Pod
+API Gateway:  사용자 → API Gateway(경로 분기) → Backend
+NLB + 프록시:  사용자 → NLB → 프록시 Pod(경로 분기) → Pod
+```
+
+NLB + 프록시는 가능한 구성 예시이며, Envoy·HAProxy·NGINX에 NLB가 반드시 필요한 것은 아닙니다. 이 구성에서는 프록시가 URL 경로를 읽고, NLB는 요청을 프록시까지 전달합니다. AWS WAF는 NLB에 직접 연결할 수 없으므로 WAF를 적용하려면 별도의 공개 진입 구성을 검토해야 합니다.
+
+Need U는 현재 URL 경로 분기, WebSocket·SSE 전달, Health Check가 필요합니다. **ALB가 이 요구를 처리**하고, IngressGroup으로 Frontend와 Backend가 ALB 하나를 공유할 수 있습니다. 따라서 프록시 Pod와 별도 API 관리 계층을 추가하지 않는 ALB를 선택합니다. 향후 게이트웨이 차원의 세밀한 정책이나 ALB 한도 문제가 실제로 생기면 다른 방식을 다시 검토합니다.
+
+[ALB 경로 규칙](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html)·[AWS WAF 보호 대상](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html)·[Envoy Gateway](https://gateway.envoyproxy.io/docs/concepts/)·[HAProxy Ingress Controller](https://www.haproxy.com/documentation/kubernetes-ingress/)· [IngressGroup](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/#ingressgroup)
 
 ### 6.4 Ingress 선택과 ALB 관리
 
