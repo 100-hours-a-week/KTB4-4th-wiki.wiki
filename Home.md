@@ -75,7 +75,7 @@
 <img width="800" height="800" alt="v1-as-is (1)" src="https://github.com/user-attachments/assets/856d7225-f899-4cad-8e16-687fff92f765" />
 
 ### V2 
-<img width="1000" height="800" alt="needu-v2아키텍" src="https://github.com/user-attachments/assets/37c23da2-67d9-42ed-88cb-56a3df519195" />
+<img width="1000" height="700" alt="needu-v2아키텍" src="https://github.com/user-attachments/assets/37c23da2-67d9-42ed-88cb-56a3df519195" />
 
 
 ## 시연영상
