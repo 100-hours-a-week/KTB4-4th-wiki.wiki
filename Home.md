@@ -78,7 +78,7 @@
 <img width="1000" height="700" alt="needu-v2아키텍" src="https://github.com/user-attachments/assets/37c23da2-67d9-42ed-88cb-56a3df519195" />
 
 ### V3
-<img width="1000" height="800" alt="needu-v3-" src="https://github.com/user-attachments/assets/f8153ba6-2054-4293-99fe-ac7eb60be47c" />
+<img width="1000" height="700" alt="needu-v3-" src="https://github.com/user-attachments/assets/f8153ba6-2054-4293-99fe-ac7eb60be47c" />
 
 
 ## 시연영상
